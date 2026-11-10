@@ -293,7 +293,7 @@ describe('FloatingEventCard', () => {
   })
 
   // 睡眠时间从两个 time input 改成一条可拖的横轴：
-  // 轴把时钟盘展开成直线（20:00 → 次日 12:00），拖圆点即改时间。
+  // 轴把时间展开成直线，零点跟着这一觉的起点走（入睡前 2 小时），拖圆点即改时间。
   it('睡眠时间是一条横轴，拖圆点能改时间', () => {
     renderCard({ editingEvent: makeEvent({
       color: 'stone',
@@ -315,23 +315,101 @@ describe('FloatingEventCard', () => {
     expect(screen.getByRole('button', { name: /调整入睡时间，当前 10:00/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: /调整醒来时间，当前 10:30/ })).toBeTruthy()
 
-    // 高亮段落在两个圆点之间：入睡 10:00 → 轴上 87.5%，醒来 10:30 → 90.625%
+    // 高亮段落在两个圆点之间：轴零点 = 10:00 − 2h = 08:00，轴长 16h
+    // 入睡 10:00 → 2h/16h = 12.5%，醒来 10:30 → 2.5h/16h = 15.625%
     const segs = band.querySelectorAll('div')
     const fill = Array.from(segs).find((d) => d.style.left && d.style.width) as HTMLElement
     expect(fill).toBeTruthy()
-    expect(parseFloat(fill.style.left)).toBeCloseTo(87.5, 1)
+    expect(parseFloat(fill.style.left)).toBeCloseTo(12.5, 1)
     expect(parseFloat(fill.style.width)).toBeCloseTo(3.125, 1)
   })
 
   // E 版主张「打开即答案」：新建睡眠时不用先填两个时刻，
-  // 默认就是「从锚点倒推 8 小时」，按一次记录就走。
-  it('新建睡眠时默认倒推 8 小时，不用先填时间', () => {
+  // 默认就是「从锚点往后排 8 小时」，按一次记录就走。
+  it('新建睡眠时默认从锚点往后排 8 小时，不用先填时间', () => {
     // stone 分类直接映射到 sleep 模式，不用去点分类点
     renderCard({ defaultColor: 'stone' })
 
-    // 锚点是 10:00 → 默认区间 02:00–10:00，正好 8 小时
+    // 锚点是当天 10:00 → 默认区间 10:00–18:00，正好 8 小时
+    expect(screen.getByRole('button', { name: /调整入睡时间，当前 10:00/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /调整醒来时间，当前 18:00/ })).toBeTruthy()
+    expect(screen.getByText('8h00m')).toBeTruthy()
+  })
+
+  it('点击当天空白区域创建睡眠时，从点击时刻开始排 8 小时', () => {
+    const start = new Date(2026, 5, 22, 10, 0).getTime()
+    const end = start + 60 * 60_000
+    renderCard({ defaultColor: 'stone', defaultTimes: { start, end } })
+
+    expect(screen.getByRole('button', { name: /调整入睡时间，当前 10:00/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /调整醒来时间，当前 18:00/ })).toBeTruthy()
+    expect(screen.getByText('8h00m')).toBeTruthy()
+    expect(screen.getByText(/6月22日 10:00 – 18:00/)).toBeTruthy()
+  })
+
+  it('当天 22:00 创建 8 小时睡眠时，从当天 22:00 跨到次日 06:00', () => {
+    const start = new Date(2026, 5, 22, 22, 0).getTime()
+    const end = start + 60 * 60_000
+    renderCard({ defaultColor: 'stone', defaultTimes: { start, end } })
+
+    expect(screen.getByRole('button', { name: /调整入睡时间，当前 22:00/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /调整醒来时间，当前 06:00/ })).toBeTruthy()
+    expect(screen.getByText('8h00m')).toBeTruthy()
+    expect(screen.getByText(/6月22日 22:00 – 6月23日 06:00/)).toBeTruthy()
+    expect(screen.getByText(/醒来 06:00 · 次日/)).toBeTruthy()
+  })
+
+  // 回归：点的是「哪一天」，事件就必须落在哪一天。
+  // 旧模型把入睡/醒来都按锚点那天的日期解释，点凌晨 02:00 会把整段平移到第二天，
+  // 于是夜里 02:00 点一下，事件跑到「第二天晚上 → 第三天」去了。
+  it('点凌晨 02:00 创建睡眠时，仍然落在那一天，不会被推到第二天', () => {
+    const start = new Date(2026, 5, 22, 2, 0).getTime()
+    const end = start + 60 * 60_000
+    renderCard({ defaultColor: 'stone', defaultTimes: { start, end } })
+
     expect(screen.getByRole('button', { name: /调整入睡时间，当前 02:00/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: /调整醒来时间，当前 10:00/ })).toBeTruthy()
+    expect(screen.getByText(/6月22日 02:00 – 10:00/)).toBeTruthy()
+    // 白天的小睡不跨天，头上不该出现「次日」
+    expect(screen.queryByText(/次日/)).toBeNull()
+  })
+
+  // 快速记录是「补记刚才」：锚点是现在，睡的是这之前的 8 小时。
+  // 入睡落在昨天也照样成立，日期基准跟着入睡时刻走。
+  it('快速记录补记睡眠时，从锚点往前推 8 小时，跨零点落在昨天', () => {
+    const anchor = new Date(2026, 5, 23, 7, 0).getTime()
+    renderCard({ defaultColor: 'stone', sleepAnchorRole: 'end', defaultTimes: { start: anchor, end: anchor } })
+
+    expect(screen.getByRole('button', { name: /调整入睡时间，当前 23:00/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /调整醒来时间，当前 07:00/ })).toBeTruthy()
     expect(screen.getByText('8h00m')).toBeTruthy()
+    // 入睡在 6月22日，醒来在 6月23日
+    expect(screen.getByText(/6月22日 23:00 – 6月23日 07:00/)).toBeTruthy()
+  })
+
+  // 拖动横轴上的入睡圆点跨过零点：日期基准跟着走，时长按新的绝对时间算
+  it('拖动入睡圆点跨过零点时，日期基准跟着换日', () => {
+    const start = new Date(2026, 5, 22, 22, 0).getTime()
+    const end = start + 60 * 60_000
+    renderCard({ defaultColor: 'stone', defaultTimes: { start, end } })
+
+    const band = document.querySelector('[data-sleep-band]') as HTMLElement
+    band.getBoundingClientRect = () => ({
+      x: 0, y: 0, left: 0, top: 0, right: 320, bottom: 28,
+      width: 320, height: 28, toJSON: () => ({}),
+    }) as DOMRect
+
+    // 轴零点 = 22:00 − 2h = 20:00，轴长 16h（960 分钟）。
+    // 拖到 40.625% → 20:00 + 390 分钟 = 次日 02:30
+    const startDot = screen.getByRole('button', { name: /调整入睡时间，当前 22:00/ })
+    fireEvent.pointerDown(startDot, { clientX: 130 })
+
+    // 醒来时刻（6月23日 06:00）保持不动，日期基准换到 6月23日，
+    // 所以醒来不再是「次日」，时长缩短到 3.5 小时
+    expect(screen.getByRole('button', { name: /调整入睡时间，当前 02:30/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /调整醒来时间，当前 06:00/ })).toBeTruthy()
+    expect(screen.getByText('3h30m')).toBeTruthy()
+    expect(screen.getByText(/6月23日 02:30 – 06:00/)).toBeTruthy()
+    expect(screen.queryByText(/次日/)).toBeNull()
   })
 })

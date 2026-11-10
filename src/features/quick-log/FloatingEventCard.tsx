@@ -10,6 +10,9 @@ import { MEAL_ORDER_LABELS } from '@/domain/event'
 import type { CategoryId } from '@/domain/category'
 import { inferHygieneActivity, findHygieneActivity, DEFAULT_HYGIENE_ACTIVITIES } from '@/domain/hygieneActivity'
 import { parseEventDraft } from '@/domain/eventDraft'
+import { getDayStart } from '@/domain/time'
+import { computeSleepDefaultSpan } from '@/domain/sleepSpan'
+import type { SleepAnchorRole } from '@/domain/sleepSpan'
 import { useAppSettingsStore } from '@/stores/settingsStore'
 import type { AutocompleteSuggestion } from './AutocompleteDropdown'
 import { CardInput } from './CardInput'
@@ -30,6 +33,14 @@ interface FloatingEventCardProps {
   defaultTimes: { start: number; end: number }
   defaultColor?: EventColor
   editingEvent?: CalendarEvent
+  /**
+   * 新建睡眠时，`defaultTimes.start` 扮演什么角色：
+   * - `start`（默认）：点下的那一刻 = 入睡时刻，区间往后排满 8 小时。
+   *   周视图点空白格子走这条：点哪天就从哪天开始睡。
+   * - `end`：点下的那一刻 = 醒来时刻，区间往前补 8 小时。
+   *   全局快速记录走这条：快速记一笔「睡觉」是补记刚才那一觉。
+   */
+  sleepAnchorRole?: SleepAnchorRole
   onClose: () => void
   onSave: (input: CreateEventInput) => Promise<string>
   onUpdate: (input: UpdateEventInput) => Promise<void>
@@ -124,35 +135,29 @@ function inferMealOrder(timeMs: number): 'breakfast' | 'lunch' | 'dinner' | 'nig
 }
 
 // ── 睡眠时间横轴 ────────────────────────────────────────
-// 轴把「时钟盘」展开成直线：20:00 → 次日 12:00，共 16 小时。
-// 轴本身不携带日期，跨天由「醒来 < 入睡」自动判定。
-const BAND_BASE_MIN = 20 * 60
+// 轴的零点 = 这一觉的入睡时刻往前 2 小时，轴长 16 小时。
+// 零点跟着「入睡时刻」走（不是写死的 20:00），所以白天的小睡、
+// 跨夜的主觉在轴上都是「先入睡、后醒来」的顺序。
+// 轴本身不携带日期；跨天由 crossDay 表达。
+const BAND_LEAD_MIN = 2 * 60
 const BAND_SPAN_MIN = 16 * 60
 
-/** 新建睡眠时的默认时长：从锚点倒推 8 小时 */
-const SLEEP_DEFAULT_SPAN_MIN = 8 * 60
-
-/** "HH:MM" → 轴上的分钟偏移（0…960），跨零点的时刻归到轴的后半段 */
-function clockToBandOffset(hhmm: string): number {
-  const [h, m] = hhmm.split(':').map(Number)
-  if (!Number.isFinite(h) || !Number.isFinite(m)) return 0
-  const sinceBase = (h * 60 + m - BAND_BASE_MIN + 1440) % 1440
-  return Math.max(0, Math.min(BAND_SPAN_MIN, sinceBase))
+/** 12.5 → "12:30" 这种钟面标签（小时不补零，跟旧版横轴一致）。 */
+function hourLabel(ts: number): string {
+  const d = new Date(ts)
+  return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-/** 轴上的分钟偏移 → "HH:MM" */
-function bandOffsetToClock(offset: number): string {
-  const total = (BAND_BASE_MIN + offset + 1440) % 1440
-  const h = Math.floor(total / 60)
-  const m = total % 60
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+/** 把百分比夹在 0…100。 */
+function clampPct(pct: number): number {
+  return Math.max(0, Math.min(100, pct))
 }
 
 // ── Component ───────────────────────────────────────────
 
 export function FloatingEventCard({
   open, anchorEl, defaultTimes, defaultColor,
-  editingEvent, onClose, onSave, onUpdate, onDelete,
+  editingEvent, sleepAnchorRole = 'start', onClose, onSave, onUpdate, onDelete,
 }: FloatingEventCardProps) {
   const categories = useCategoryStore((s) => s.categories)
   const hygieneActivities = useAppSettingsStore((s) => s.settings.hygieneActivities) ?? DEFAULT_HYGIENE_ACTIVITIES
@@ -192,6 +197,14 @@ export function FloatingEventCard({
   const [error, setError] = useState<string | null>(null)
   /** 用户手动改过时间后，输入框里的时间不再覆盖它 */
   const [timeTouched, setTimeTouched] = useState(false)
+  /**
+   * 入睡时刻落在哪一自然日（本地零点）。`startStr` / `endStr` 是钟面字符串，
+   * 必须有个日期基准才能变成时间戳。
+   *
+   * 它不等于 `defaultTimes.start` 的日期：快速记录补记「昨晚」时，入睡在昨天，
+   * 醒来在今天。拖动横轴把入睡推过零点时也要跟着换日。
+   */
+  const [baseDayTs, setBaseDayTs] = useState(() => getDayStart(new Date(defaultTimes.start)))
 
   // Cross-day flag
   const [crossDay, setCrossDay] = useState(() => {
@@ -200,27 +213,28 @@ export function FloatingEventCard({
     return endD.toDateString() !== startD.toDateString()
   })
 
+  /** 钟面字符串 + 日期基准 → 时间戳 */
+  function clockToTs(clock: string, dayTs: number): number {
+    const [h, m] = clock.split(':').map(Number)
+    const d = new Date(dayTs)
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m).getTime()
+  }
+
   // Display end timestamp
   const effectiveEndTs = (() => {
-    const [eh, em] = endStr.split(':').map(Number)
-    const base = new Date(defaultTimes.start)
-    const ts = new Date(base.getFullYear(), base.getMonth(), base.getDate(), eh, em).getTime()
+    const ts = clockToTs(endStr, baseDayTs)
     return crossDay ? ts + 24 * 60 * 60 * 1000 : ts
   })()
 
   // Effective start timestamp + live duration (minutes)
-  const effectiveStartTs = (() => {
-    const [sh, sm] = startStr.split(':').map(Number)
-    const base = new Date(defaultTimes.start)
-    return new Date(base.getFullYear(), base.getMonth(), base.getDate(), sh, sm).getTime()
-  })()
+  const effectiveStartTs = clockToTs(startStr, baseDayTs)
   const durationMin = Math.max(0, Math.round((effectiveEndTs - effectiveStartTs) / 60_000))
 
   // ── 输入即事件块：整句话解析成标题 + 起止 ──────────────
   // 用户没动过时间控件时，输入里的「9:00-10:30」或「45分钟」直接决定块的区间。
   const draft = useMemo(
     () => parseEventDraft(title, {
-      baseDate: new Date(defaultTimes.start).setHours(0, 0, 0, 0),
+      baseDate: baseDayTs,
       now: Date.now(),
       defaultCategoryId: categoryId,
       categories,
@@ -228,7 +242,7 @@ export function FloatingEventCard({
     }),
     // effectiveStartTs/effectiveEndTs 由 startStr/endStr 派生，已在下面依赖里
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [title, defaultTimes.start, categoryId, categories, startStr, endStr, crossDay],
+    [title, baseDayTs, categoryId, categories, startStr, endStr, crossDay],
   )
 
   // 解析出显式/时长时间时，把时间控件同步过去（输入框与头部时间条保持一致）
@@ -237,6 +251,7 @@ export function FloatingEventCard({
     if (draft.timeSource === 'default') return
     const nextStart = tsToStr(draft.startTime)
     const nextEnd = tsToStr(draft.endTime)
+    setBaseDayTs(getDayStart(new Date(draft.startTime)))
     setStartStr((prev) => (prev === nextStart ? prev : nextStart))
     setEndStr((prev) => (prev === nextEnd ? prev : nextEnd))
     setCrossDay(new Date(draft.endTime).toDateString() !== new Date(draft.startTime).toDateString())
@@ -251,16 +266,20 @@ export function FloatingEventCard({
     setCrossDay(eh * 60 + em < sh * 60 + sm)
   }, [startStr, endStr, timeTouched])
 
-  // 睡眠的默认区间：新建时一打开就是「昨晚」——从锚点倒推 8 小时。
-  // E 版主张「打开即答案」：早上补记昨晚只需一次回车，不用先填两个时刻。
+  // 睡眠的默认区间：从点击/锚点所在时刻起，往后排满 8 小时。
+  // 跨零点就跨到次日：今天点 22:00 → 22:00–次日 06:00，而不是把白天的时段占掉。
+  //
+  // 快速记录那条路（sleepAnchorRole='end'）反过来：锚点是醒来时刻，往前补 8 小时，
+  // 入睡落在昨天也照样成立 —— 日期基准跟着入睡时刻走。
   useEffect(() => {
     if (isEditing || mode !== 'sleep' || timeTouched) return
-    const end = defaultTimes.start
-    const start = end - SLEEP_DEFAULT_SPAN_MIN * 60_000
-    setStartStr(tsToStr(start))
-    setEndStr(tsToStr(end))
-    setCrossDay(new Date(end).toDateString() !== new Date(start).toDateString())
-  }, [isEditing, mode, timeTouched, defaultTimes.start])
+    const anchor = sleepAnchorRole === 'end' ? defaultTimes.end : defaultTimes.start
+    const span = computeSleepDefaultSpan({ anchor, anchorRole: sleepAnchorRole })
+    setBaseDayTs(getDayStart(new Date(span.startTime)))
+    setStartStr(tsToStr(span.startTime))
+    setEndStr(tsToStr(span.endTime))
+    setCrossDay(span.crossDay)
+  }, [isEditing, mode, timeTouched, defaultTimes.start, defaultTimes.end, sleepAnchorRole])
 
   // Autocomplete suggestions + inline completion
   const [suggestions, setSuggestions] = useState<AutocompleteSuggestion[]>([])
@@ -284,6 +303,12 @@ export function FloatingEventCard({
   const inputRef = useRef<HTMLInputElement>(null)
   /** 睡眠时间横轴的轨道元素，拖拽时按它的宽度换算时间 */
   const sleepBandRef = useRef<HTMLDivElement>(null)
+  /**
+   * 拖拽期间要读「当下」的起止，不能读本次 pointerdown 那一帧的闭包值：
+   * 改入睡时刻会连带改日期基准，醒来时刻的绝对时间也随之变。
+   */
+  const sleepLiveRef = useRef({ startTs: 0, endTs: 0, baseDayTs: 0 })
+  sleepLiveRef.current = { startTs: effectiveStartTs, endTs: effectiveEndTs, baseDayTs }
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const handleSaveRef = useRef(handleSave)
   handleSaveRef.current = handleSave
@@ -293,6 +318,22 @@ export function FloatingEventCard({
   virtualRef.current = anchorEl
 
   // ── Derived ─────────────────────────────────────────
+
+  /**
+   * 睡眠横轴的零点：**这一觉最初开始的地方**往前 2 小时。
+   *
+   * 必须跟「创建那一刻」绑定，不能跟着 startStr 走 —— 否则拖入睡圆点时零点
+   * 一起平移，圆点在屏幕上纹丝不动，看着像拖不动。
+   */
+  const sleepBandBaseTs = useMemo(() => {
+    const origin = isEditing
+      ? defaultTimes.start
+      : computeSleepDefaultSpan({
+          anchor: sleepAnchorRole === 'end' ? defaultTimes.end : defaultTimes.start,
+          anchorRole: sleepAnchorRole,
+        }).startTime
+    return origin - BAND_LEAD_MIN * 60_000
+  }, [isEditing, defaultTimes.start, defaultTimes.end, sleepAnchorRole])
 
   const mealIntent = mode === 'meal-food' || parseMealEntry(title).isMeal
   const visualCategoryId: CategoryId = mealIntent ? 'sand' : categoryId
@@ -435,14 +476,8 @@ export function FloatingEventCard({
   function getTimeError(): string | null {
     if (!startStr) return '请设置开始时间'
     if (!endStr) return '请设置结束时间'
-    const [sh, sm] = startStr.split(':').map(Number)
-    const [eh, em] = endStr.split(':').map(Number)
-    const startD = new Date(defaultTimes.start)
-    const startTs = new Date(startD.getFullYear(), startD.getMonth(), startD.getDate(), sh, sm).getTime()
-    const endD = new Date(startD)
-    endD.setHours(eh, em, 0, 0)
-    let endTs = new Date(endD.getFullYear(), endD.getMonth(), endD.getDate(), eh, em).getTime()
-    if (crossDay) endTs += 24 * 60 * 60 * 1000
+    const startTs = effectiveStartTs
+    const endTs = effectiveEndTs
     if (isNaN(startTs) || isNaN(endTs)) return '无效时间'
     if (endTs <= startTs) return '结束时间必须在开始时间之后'
     return null
@@ -464,14 +499,8 @@ export function FloatingEventCard({
     const timeErr = getTimeError()
     if (timeErr) { setError(timeErr); return }
 
-    const [sh, sm] = startStr.split(':').map(Number)
-    const [eh, em] = endStr.split(':').map(Number)
-    const startD = new Date(defaultTimes.start)
-    const startTime = new Date(startD.getFullYear(), startD.getMonth(), startD.getDate(), sh, sm).getTime()
-    const endD = new Date(startD)
-    endD.setHours(eh, em, 0, 0)
-    let endTime = new Date(endD.getFullYear(), endD.getMonth(), endD.getDate(), eh, em).getTime()
-    if (crossDay) endTime += 24 * 60 * 60 * 1000
+    const startTime = effectiveStartTs
+    const endTime = effectiveEndTs
 
     let typedData: TypedEventData | undefined
     let eventTitle = effectiveTitle
@@ -564,8 +593,8 @@ export function FloatingEventCard({
   // ── Render helpers ──────────────────────────────────
 
   const headerTime = crossDay
-    ? `${dateLabel(defaultTimes.start)} ${startStr} – ${dateLabel(effectiveEndTs)} ${endStr}`
-    : `${dateLabel(defaultTimes.start)} ${startStr} – ${endStr}`
+    ? `${dateLabel(baseDayTs)} ${startStr} – ${dateLabel(effectiveEndTs)} ${endStr}`
+    : `${dateLabel(baseDayTs)} ${startStr} – ${endStr}`
 
   const placeholderText = (() => {
     switch (mode) {
@@ -610,15 +639,8 @@ export function FloatingEventCard({
 
     // 微调：只动醒来时刻，跨天由「入睡 > 醒来」自动判定
     function nudgeSleep(deltaMin: number) {
-      const [sh, sm] = startStr.split(':').map(Number)
-      const [eh, em] = endStr.split(':').map(Number)
-      const startD = new Date(defaultTimes.start)
-      const startTs = new Date(startD.getFullYear(), startD.getMonth(), startD.getDate(), sh, sm).getTime()
-      const endD = new Date(startD)
-      endD.setHours(eh, em, 0, 0)
-      let endTs = endD.getTime()
-      if (crossDay) endTs += 24 * 60 * 60 * 1000
-      endTs = Math.max(startTs + 10 * 60_000, endTs + deltaMin * 60_000)
+      const startTs = effectiveStartTs
+      const endTs = Math.max(startTs + 10 * 60_000, effectiveEndTs + deltaMin * 60_000)
       const next = new Date(endTs)
       setEndStr(`${String(next.getHours()).padStart(2, '0')}:${String(next.getMinutes()).padStart(2, '0')}`)
       setCrossDay(next.toDateString() !== new Date(startTs).toDateString())
@@ -626,11 +648,15 @@ export function FloatingEventCard({
       setError(null)
     }
 
-    // 横轴上的位置（0–100%）
-    const startPct = (clockToBandOffset(startStr) / BAND_SPAN_MIN) * 100
-    const endPct = (clockToBandOffset(endStr) / BAND_SPAN_MIN) * 100
+    // 横轴零点 = 这一觉最初开始前 BAND_LEAD_MIN 分钟，铺 BAND_SPAN_MIN 分钟。
+    // 用时间戳算位置（而不是钟面偏移），跨零点的区间才不会被绕回去。
+    const bandBaseTs = sleepBandBaseTs
+    const bandSpanMs = BAND_SPAN_MIN * 60_000
+    const startPct = clampPct(((effectiveStartTs - bandBaseTs) / bandSpanMs) * 100)
+    const endPct = clampPct(((effectiveEndTs - bandBaseTs) / bandSpanMs) * 100)
 
-    // 拖动横轴上的圆点：5 分钟粒度，入睡与醒来至少隔 30 分钟
+    // 拖动横轴上的圆点：5 分钟粒度，入睡与醒来至少隔 30 分钟。
+    // 抓下来的时间戳再折回「钟面 + 日期基准」，入睡被推过零点时日期基准跟着走。
     function beginSleepDrag(which: 'start' | 'end') {
       return (ev: React.PointerEvent<HTMLButtonElement>) => {
         ev.preventDefault()
@@ -640,14 +666,21 @@ export function FloatingEventCard({
         const apply = (clientX: number) => {
           const rect = el.getBoundingClientRect()
           if (rect.width <= 0) return
+          const live = sleepLiveRef.current
           const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width))
-          const off = Math.round((ratio * BAND_SPAN_MIN) / 5) * 5
+          const offsetMs = Math.round((ratio * BAND_SPAN_MIN) / 5) * 5 * 60_000
+          const target = bandBaseTs + offsetMs
           if (which === 'start') {
-            const curEnd = clockToBandOffset(endStr)
-            setStartStr(bandOffsetToClock(Math.max(0, Math.min(off, curEnd - 30))))
+            const next = Math.min(target, live.endTs - 30 * 60_000)
+            const day = getDayStart(new Date(next))
+            setBaseDayTs(day)
+            setStartStr(tsToStr(next))
+            // 醒来时刻保持不动：换日基准后要重算它跟新的入睡日差几天
+            setCrossDay(getDayStart(new Date(live.endTs)) !== day)
           } else {
-            const curStart = clockToBandOffset(startStr)
-            setEndStr(bandOffsetToClock(Math.min(BAND_SPAN_MIN, Math.max(off, curStart + 30))))
+            const next = Math.max(target, live.startTs + 30 * 60_000)
+            setEndStr(tsToStr(next))
+            setCrossDay(getDayStart(new Date(next)) !== live.baseDayTs)
           }
           setTimeTouched(true)
           setError(null)
@@ -802,11 +835,9 @@ export function FloatingEventCard({
               className="mt-1 flex justify-between px-2 font-mono text-[8px] tracking-[0.06em]"
               style={{ color: 'var(--paper-card-ink-4)' }}
             >
-              <span>20:00</span>
-              <span>0:00</span>
-              <span>4:00</span>
-              <span>8:00</span>
-              <span>12:00</span>
+              {[0, 1, 2, 3, 4].map((i) => (
+                <span key={i}>{hourLabel(bandBaseTs + i * (bandSpanMs / 4))}</span>
+              ))}
             </div>
           </div>
 

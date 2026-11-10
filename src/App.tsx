@@ -351,6 +351,8 @@ function Layout() {
           open
           anchorEl={captureAnchorRef.current}
           defaultTimes={capture.times}
+          /* 快速记录是「补记刚才」：锚点是现在，睡的是这之前的 8 小时 */
+          sleepAnchorRole="end"
           onClose={() => setCapture(null)}
           onSave={(input: CreateEventInput) =>
             useEventStore.getState().createEvent(input).then((e) => e.id)
