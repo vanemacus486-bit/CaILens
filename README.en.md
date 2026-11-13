@@ -24,17 +24,17 @@ No account, no server, no telemetry.
 ### Get started
 
 ```bash
-npx cailens
+npx cailens open
 ```
 
-One command runs the latest build (pulled from npm, no install, needs Node 20+).
+One command runs the latest web build (pulled from npm, no install, needs Node 20+). Run `cailens` alone to list every command — it is the read-only CLI that lets AI and scripts read your local data.
 
 [![Windows](https://img.shields.io/badge/Windows-.exe-c47a5a?style=for-the-badge)](https://github.com/vanemacus486-bit/CaILens/releases/latest)
 [![Source](https://img.shields.io/badge/GitHub-source-1C1814?style=for-the-badge&logo=github&logoColor=white)](https://github.com/vanemacus486-bit/CaILens)
 
 </div>
 
-> **Note:** the prebuilt exe lags behind the latest code. For the newest features use `npx cailens` or build from source.
+> **Note:** the prebuilt exe lags behind the latest code. For the newest features use `npx cailens open` or build from source.
 > **Platforms:** only Windows desktop and the web are maintained. The mobile shell (Capacitor / Android) has been removed.
 
 ---
@@ -67,8 +67,6 @@ The app is organised into domains, and each domain is further split into plugins
 | **Calendar** | `/week` | Owned by the shell. Week / day / month views — all logging and editing happens here |
 | **Planning** | `/action` | Planning plugin. TODO states, priority, due-date grouping, plus projects and SOPs |
 | **Review** | `/stats` | Review shell + five view plugins: trend / heatmap / sleep / diet / hygiene |
-
-There is also a **Backfill** plugin at `/backfill` for bulk-entering past time blocks.
 
 ---
 
@@ -114,6 +112,23 @@ The review domain is split into five independently toggleable views — turn any
 - Export **CSV / JSON / encrypted `.cailens`** (age encryption + gzip); import CSV / JSON.
 - **ICS import** — parses RFC 5545, grouping by event name and pre-filling categories.
 - Everything stays local, portable, never locked in.
+
+---
+
+## CLI for AI and scripts
+
+Inspired by Obsidian CLI's command discovery and `key=value` arguments. Read local data with JSON output:
+
+```powershell
+cailens            # terminal summary
+cailens help
+cailens status
+cailens events from=2026-11-01 to=2026-12-01 limit=20
+cailens search query=reading
+cailens stats group=project
+```
+
+The CLI discovers the desktop storage directory or accepts `source=PATH` / `CAILENS_SOURCE` for JSON exports and encrypted `.cailens` backups. It supports events, projects, todos, categories, cross-table search, summaries, context, pagination, field selection, and structured errors. Export browser data before querying it. See the [CLI guide](./docs/cli.md) for source, encryption, and time semantics. From the source tree, run `npm link` once to register the global command, or use `npm run --silent cli -- ...`. `cailens open` launches the web app.
 
 ---
 

@@ -23,6 +23,11 @@ export default defineConfig([
     '.dsh-probe*',
   ]),
   {
+    files: ['bin/**/*.js'],
+    extends: [js.configs.recommended],
+    languageOptions: { globals: globals.node },
+  },
+  {
     files: ['**/*.{ts,tsx}'],
     ignores: ['capacitor.config.ts', 'tailwind.config.ts', 'vitest.config.ts'],
     extends: [

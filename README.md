@@ -24,17 +24,17 @@
 ### 立即开始
 
 ```bash
-npx cailens
+npx cailens open
 ```
 
-一行命令启动最新版（自动从 npm 拉取，无需安装，需 Node 20+）。
+一行命令启动最新版网页（自动从 npm 拉取，无需安装，需 Node 20+）。终端输入 `cailens` 列出全部命令——它是给 AI 与脚本读取本地数据的只读 CLI。
 
 [![Windows](https://img.shields.io/badge/Windows-.exe-c47a5a?style=for-the-badge)](https://github.com/vanemacus486-bit/CaILens/releases/latest)
 [![GitHub](https://img.shields.io/badge/GitHub-source-1C1814?style=for-the-badge&logo=github&logoColor=white)](https://github.com/vanemacus486-bit/CaILens)
 
 </div>
 
-> **注意：** 预构建的 exe 会滞后于最新代码。想体验最新功能请用 `npx cailens` 或从源码构建。
+> **注意：** 预构建的 exe 会滞后于最新代码。想体验最新功能请用 `npx cailens open` 或从源码构建。
 > **平台：** 只维护 Windows 桌面与 Web 两端，移动端（Capacitor / Android）已移除。
 
 ---
@@ -67,8 +67,6 @@ npx cailens
 | **日历** | `/week` | 主体独占。周视图 / 日视图 / 月视图，记录与编辑都在这里发生 |
 | **规划** | `/action` | 规划插件。TODO 四态、优先级、截止日期分组，以及项目与 SOP |
 | **复盘** | `/stats` | 复盘域外壳 + 五个子视图插件：趋势 / 热力 / 睡眠 / 饮食 / 卫生 |
-
-另有一个 **补记模式** 插件挂在 `/backfill`，用于批量补录过去的时间段。
 
 ---
 
@@ -114,6 +112,25 @@ npx cailens
 - 导出 **CSV / JSON / 加密 `.cailens`**（age 加密 + gzip），导入 CSV / JSON。
 - **ICS 导入**——解析 RFC 5545，按事件名聚合并智能预填分类。
 - 一切都在本地，随时带走，永不锁定。
+
+---
+
+## AI / 脚本 CLI
+
+参考 Obsidian CLI 的命令发现与 `key=value` 参数，提供本地只读查询，默认输出 JSON：
+
+```powershell
+cailens            # 终端摘要
+cailens help
+cailens status
+cailens events from=2026-11-01 to=2026-12-01 limit=20
+cailens search query=阅读
+cailens stats group=project
+```
+
+自动读取桌面配置的数据目录，也支持 `source=路径` / `CAILENS_SOURCE` 指定 JSON 导出或加密 `.cailens` 备份。提供事件、项目、待办、分类、跨表搜索、时间汇总和一次性上下文；支持分页、字段选择、明确错误码。网页数据请先导出再读取。完整参数、数据源和时间语义见 [CLI 文档](./docs/cli.md)。
+
+从源码使用：先 `npm link` 注册全局命令，或 `npm run --silent cli -- ...`。`cailens open` 启动网页版。
 
 ---
 

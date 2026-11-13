@@ -9,6 +9,7 @@
   },
   "files": [
     "bin/",
+    "docs/cli.md",
     "public/",
     "src/",
     "index.html",
@@ -40,6 +41,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
+    "cli": "node bin/cailens.js",
+    "test:cli": "node --test bin/__tests__/*.test.js",
     "tauri:dev": "tauri dev",
     "tauri:build": "npm run tauri build && node scripts/copy-release.mjs tauri"
   },
