@@ -1,6 +1,5 @@
 import type { PluginDefinition } from './types'
 import { registerPlugins } from './registry'
-import { quickBackfillPlugin } from './quick-backfill'
 import { planningPlugin } from './planning'
 import { reviewPlugin } from './review'
 import { reviewTrendPlugin } from './review-trend'
@@ -36,7 +35,6 @@ export const BUILTIN_PLUGINS: PluginDefinition[] = [
   reviewSleepPlugin,
   reviewDietPlugin,
   reviewHygienePlugin,
-  quickBackfillPlugin,
 ]
 
 /** 在 App 启动时调用一次。 */

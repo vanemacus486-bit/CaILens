@@ -129,7 +129,7 @@ export interface PluginDomainView {
 export type PluginOrigin = 'core' | 'third-party'
 
 export interface PluginDefinition {
-  /** 全局唯一，小写短横线，例：quick-backfill */
+  /** 全局唯一，小写短横线，例：review-heatmap */
   id: string
   /** 展示名 */
   name: string
