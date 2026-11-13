@@ -155,7 +155,7 @@ export const EventBlock = React.memo(function EventBlock({
   const dense = densityMode === 'dense'
   const showFull = blockH >= (dense ? 96 : 40)
   const showDescription = blockH >= (dense ? 160 : 50)
-  const showCompact = blockH >= (dense ? 44 : 28) && !showFull
+  const showCompact = blockH >= (dense ? 28 : 28) && !showFull
   const showCompactTime = blockW >= 150
   const fullTimeLabel = blockW > 0 && blockW < 84
     ? fmtHM(segStart)
@@ -227,13 +227,11 @@ export const EventBlock = React.memo(function EventBlock({
             gridRowEnd:   rowEnd,
             gridColumnStart,
             gridColumnEnd,
-            minHeight: dense ? 2 : MIN_BLOCK_PX,
-            borderLeft:       `${dense ? 2 : 3}px solid ${catFill}`,
-            backgroundColor:  dense
-              ? `color-mix(in srgb, ${catBg} ${sleepEvent ? '64%' : '82%'}, var(--surface-raised))`
-              : catBg,
-            padding:          dense ? '2px 5px' : '4px 6px',
-            borderRadius:     dense ? 4 : 'var(--radius-s)',
+            minHeight: MIN_BLOCK_PX,
+            borderLeft:       `3px solid ${catFill}`,
+            backgroundColor:  catBg,
+            padding:          '4px 6px',
+            borderRadius:     'var(--radius-s)',
             opacity:          isDragging ? 0.85 : 1,
             zIndex:           isDragging ? 50   : undefined,
             transform:        isCardOpen ? 'translateY(-3px)' : 'translateY(0)',
@@ -265,7 +263,7 @@ export const EventBlock = React.memo(function EventBlock({
                   )}
                   <p
                     className="flex-1 font-ui truncate min-w-0 leading-tight"
-                    style={{ fontSize: dense ? 10 : 12, fontWeight: 600, color: 'var(--ink)' }}
+                    style={{ fontSize: dense ? 11 : 12, fontWeight: 600, color: 'var(--ink)' }}
                   >
                     {event.title || <span className="opacity-50 italic">Untitled</span>}
                   </p>

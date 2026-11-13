@@ -456,7 +456,8 @@ export function WeekView() {
           defaultTimes={floatingCard.times}
           defaultColor={floatingCard.color}
           editingEvent={floatingCard.editingEvent}
-          /* 点空白格子 = 从这一刻开始睡：点哪天就从哪天开始往后排 */
+          /* 点哪天，就从当天最早的空白时间开始睡。 */
+          existingEvents={events}
           sleepAnchorRole="start"
           onClose={handleFloatingCardClose}
           onSave={handleFloatingCardSave}

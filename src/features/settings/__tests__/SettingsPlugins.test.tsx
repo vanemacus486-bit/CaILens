@@ -36,7 +36,7 @@ function plugin(over: Partial<PluginDefinition> = {}): PluginDefinition {
 }
 
 const FIXTURES: PluginDefinition[] = [
-  plugin({ id: 'alpha', name: '补记模式', description: '表格式批量补录', defaultEnabled: true }),
+  plugin({ id: 'alpha', name: '核心甲', description: '长期记录与回顾', defaultEnabled: true }),
   plugin({ id: 'beta', name: '编年史', description: '长期记录与回顾', defaultEnabled: false }),
   plugin({ id: 'gamma', name: '灵感箱', description: '收集零散想法', defaultEnabled: true }),
 ]
@@ -63,7 +63,7 @@ async function renderPage() {
 describe('SettingsPlugins — 列表与开关', () => {
   it('列出全部插件的名称与版本', async () => {
     await renderPage()
-    expect(screen.getByText('补记模式')).toBeTruthy()
+    expect(screen.getByText('核心甲')).toBeTruthy()
     expect(screen.getByText('编年史')).toBeTruthy()
     expect(screen.getByText('灵感箱')).toBeTruthy()
     expect(screen.getAllByText('v1.0.0')).toHaveLength(3)
@@ -101,7 +101,7 @@ describe('SettingsPlugins — 搜索与筛选', () => {
   it('搜索框过滤名称', async () => {
     await renderPage()
     fireEvent.change(screen.getByLabelText('搜索插件'), { target: { value: '编年' } })
-    expect(screen.queryByText('补记模式')).toBeNull()
+    expect(screen.queryByText('核心甲')).toBeNull()
     expect(screen.getByText('编年史')).toBeTruthy()
   })
 
@@ -116,7 +116,7 @@ describe('SettingsPlugins — 搜索与筛选', () => {
     await renderPage()
     fireEvent.click(screen.getByRole('radio', { name: '已启用' }))
     expect(screen.queryByText('编年史')).toBeNull()
-    expect(screen.getByText('补记模式')).toBeTruthy()
+    expect(screen.getByText('核心甲')).toBeTruthy()
     expect(screen.getByText('灵感箱')).toBeTruthy()
   })
 
@@ -124,7 +124,7 @@ describe('SettingsPlugins — 搜索与筛选', () => {
     await renderPage()
     fireEvent.click(screen.getByRole('radio', { name: '已停用' }))
     expect(screen.getByText('编年史')).toBeTruthy()
-    expect(screen.queryByText('补记模式')).toBeNull()
+    expect(screen.queryByText('核心甲')).toBeNull()
   })
 
   it('搜索无结果时给出空态提示', async () => {
@@ -147,10 +147,10 @@ describe('SettingsPlugins — 核心 / 第三方分组', () => {
     const core = screen.getByTestId('plugin-group-core')
     const thirdParty = screen.getByTestId('plugin-group-third-party')
 
-    expect(within(core).getByText('补记模式')).toBeTruthy()
+    expect(within(core).getByText('核心甲')).toBeTruthy()
     expect(within(core).getByText('编年史')).toBeTruthy()
     expect(within(core).getByText('灵感箱')).toBeTruthy()
-    expect(within(thirdParty).queryByText('补记模式')).toBeNull()
+    expect(within(thirdParty).queryByText('核心甲')).toBeNull()
   })
 
   it('第三方插件组为空时给出「暂未支持」说明，而不是整组消失', async () => {
@@ -188,7 +188,7 @@ describe('SettingsPlugins — 核心 / 第三方分组', () => {
     fireEvent.click(screen.getByRole('radio', { name: '已停用' }))
     const core = screen.getByTestId('plugin-group-core')
     expect(within(core).getByText('编年史')).toBeTruthy()
-    expect(within(core).queryByText('补记模式')).toBeNull()
+    expect(within(core).queryByText('核心甲')).toBeNull()
     expect(screen.getByTestId('plugin-group-third-party')).toBeTruthy()
   })
 })

@@ -33,12 +33,12 @@ interface FloatingEventCardProps {
   defaultTimes: { start: number; end: number }
   defaultColor?: EventColor
   editingEvent?: CalendarEvent
+  /** 日历当前范围的事件，用于查找点击日期最早的空白时间（含跨日事件）。 */
+  existingEvents?: readonly CalendarEvent[]
   /**
-   * 新建睡眠时，`defaultTimes.start` 扮演什么角色：
-   * - `start`（默认）：点下的那一刻 = 入睡时刻，区间往后排满 8 小时。
-   *   周视图点空白格子走这条：点哪天就从哪天开始睡。
-   * - `end`：点下的那一刻 = 醒来时刻，区间往前补 8 小时。
-   *   全局快速记录走这条：快速记一笔「睡觉」是补记刚才那一觉。
+   * 新建睡眠时，`defaultTimes` 的角色：
+   * - `start`（默认）：从 start 所在日期最早的空白时间起，往后排 8 小时。
+   * - `end`：以 end 为醒来时刻，往前补记 8 小时（全局快速记录）。
    */
   sleepAnchorRole?: SleepAnchorRole
   onClose: () => void
@@ -141,6 +141,8 @@ function inferMealOrder(timeMs: number): 'breakfast' | 'lunch' | 'dinner' | 'nig
 // 轴本身不携带日期；跨天由 crossDay 表达。
 const BAND_LEAD_MIN = 2 * 60
 const BAND_SPAN_MIN = 16 * 60
+const NO_EVENTS: readonly CalendarEvent[] = []
+const NO_SLEEP_GAP_MESSAGE = '当天没有空白时间，请手动设置睡眠时间'
 
 /** 12.5 → "12:30" 这种钟面标签（小时不补零，跟旧版横轴一致）。 */
 function hourLabel(ts: number): string {
@@ -157,7 +159,7 @@ function clampPct(pct: number): number {
 
 export function FloatingEventCard({
   open, anchorEl, defaultTimes, defaultColor,
-  editingEvent, sleepAnchorRole = 'start', onClose, onSave, onUpdate, onDelete,
+  editingEvent, existingEvents = NO_EVENTS, sleepAnchorRole = 'start', onClose, onSave, onUpdate, onDelete,
 }: FloatingEventCardProps) {
   const categories = useCategoryStore((s) => s.categories)
   const hygieneActivities = useAppSettingsStore((s) => s.settings.hygieneActivities) ?? DEFAULT_HYGIENE_ACTIVITIES
@@ -266,20 +268,21 @@ export function FloatingEventCard({
     setCrossDay(eh * 60 + em < sh * 60 + sm)
   }, [startStr, endStr, timeTouched])
 
-  // 睡眠的默认区间：从点击/锚点所在时刻起，往后排满 8 小时。
-  // 跨零点就跨到次日：今天点 22:00 → 22:00–次日 06:00，而不是把白天的时段占掉。
-  //
-  // 快速记录那条路（sleepAnchorRole='end'）反过来：锚点是醒来时刻，往前补 8 小时，
-  // 入睡落在昨天也照样成立 —— 日期基准跟着入睡时刻走。
+  // 日历从点击日期最早的空白时间开始；快速记录以醒来时刻往前补记。
+  // 横轴与默认时间共用同一个区间，手动调整后不再覆盖用户的时间。
+  const defaultSleepSpan = useMemo(() => isEditing ? null : computeSleepDefaultSpan({
+    anchor: sleepAnchorRole === 'end' ? defaultTimes.end : defaultTimes.start,
+    anchorRole: sleepAnchorRole,
+    events: existingEvents,
+  }), [isEditing, defaultTimes.start, defaultTimes.end, sleepAnchorRole, existingEvents])
+  const noSleepGap = !isEditing && mode === 'sleep' && !timeTouched && !defaultSleepSpan
   useEffect(() => {
-    if (isEditing || mode !== 'sleep' || timeTouched) return
-    const anchor = sleepAnchorRole === 'end' ? defaultTimes.end : defaultTimes.start
-    const span = computeSleepDefaultSpan({ anchor, anchorRole: sleepAnchorRole })
-    setBaseDayTs(getDayStart(new Date(span.startTime)))
-    setStartStr(tsToStr(span.startTime))
-    setEndStr(tsToStr(span.endTime))
-    setCrossDay(span.crossDay)
-  }, [isEditing, mode, timeTouched, defaultTimes.start, defaultTimes.end, sleepAnchorRole])
+    if (isEditing || mode !== 'sleep' || timeTouched || !defaultSleepSpan) return
+    setBaseDayTs(getDayStart(new Date(defaultSleepSpan.startTime)))
+    setStartStr(tsToStr(defaultSleepSpan.startTime))
+    setEndStr(tsToStr(defaultSleepSpan.endTime))
+    setCrossDay(defaultSleepSpan.crossDay)
+  }, [isEditing, mode, timeTouched, defaultSleepSpan])
 
   // Autocomplete suggestions + inline completion
   const [suggestions, setSuggestions] = useState<AutocompleteSuggestion[]>([])
@@ -325,15 +328,7 @@ export function FloatingEventCard({
    * 必须跟「创建那一刻」绑定，不能跟着 startStr 走 —— 否则拖入睡圆点时零点
    * 一起平移，圆点在屏幕上纹丝不动，看着像拖不动。
    */
-  const sleepBandBaseTs = useMemo(() => {
-    const origin = isEditing
-      ? defaultTimes.start
-      : computeSleepDefaultSpan({
-          anchor: sleepAnchorRole === 'end' ? defaultTimes.end : defaultTimes.start,
-          anchorRole: sleepAnchorRole,
-        }).startTime
-    return origin - BAND_LEAD_MIN * 60_000
-  }, [isEditing, defaultTimes.start, defaultTimes.end, sleepAnchorRole])
+  const sleepBandBaseTs = (defaultSleepSpan?.startTime ?? defaultTimes.start) - BAND_LEAD_MIN * 60_000
 
   const mealIntent = mode === 'meal-food' || parseMealEntry(title).isMeal
   const visualCategoryId: CategoryId = mealIntent ? 'sand' : categoryId
@@ -474,6 +469,7 @@ export function FloatingEventCard({
   // ── Save logic ──────────────────────────────────────
 
   function getTimeError(): string | null {
+    if (noSleepGap) return NO_SLEEP_GAP_MESSAGE
     if (!startStr) return '请设置开始时间'
     if (!endStr) return '请设置结束时间'
     const startTs = effectiveStartTs
@@ -986,9 +982,9 @@ export function FloatingEventCard({
           </div>
         )}
 
-        {error && (
+        {(noSleepGap || error) && (
           <p className="px-[15px] pt-1 font-serif text-[10.5px]" style={{ color: 'var(--color-text-danger)' }}>
-            {error}
+            {noSleepGap ? NO_SLEEP_GAP_MESSAGE : error}
           </p>
         )}
 

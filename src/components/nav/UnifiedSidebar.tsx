@@ -458,7 +458,7 @@ export function UnifiedSidebar() {
         {/* 当前域内容由插件提供；关闭插件后为空 */}
         <PluginDomainPanel />
 
-        {/* 插件贡献的独立入口（非域页面，如补记）。
+        {/* 插件贡献的独立入口（非域页面）。
             与 PluginDomainPanel 分开挂：域面板占满域内导航，这里放域外的单页入口。 */}
         <PluginNav className="mt-2" />
 

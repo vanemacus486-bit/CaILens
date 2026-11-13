@@ -21,7 +21,7 @@ function plugin(over: Partial<PluginDefinition> = {}): PluginDefinition {
 }
 
 const FIXTURES: PluginDefinition[] = [
-  plugin({ id: 'on-a', name: '补记模式', description: '表格式批量补录', defaultEnabled: true }),
+  plugin({ id: 'on-a', name: '核心甲', description: '长期记录与回顾', defaultEnabled: true }),
   plugin({ id: 'off-b', name: '编年史', description: '长期记录', defaultEnabled: false }),
   plugin({ id: 'on-c', name: '灵感箱', description: '收集想法', defaultEnabled: true }),
 ]
@@ -62,7 +62,7 @@ describe('filterPluginCards', () => {
   })
 
   it('查询与状态同时生效（交集）', () => {
-    const out = filterPluginCards(cards, { status: 'disabled', query: '补记' })
+    const out = filterPluginCards(cards, { status: 'disabled', query: '核心甲' })
     expect(out).toEqual([])
   })
 

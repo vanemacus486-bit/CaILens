@@ -178,7 +178,7 @@ describe('EventBlock — dense weeks', () => {
     const { container } = renderBlock(makePositioned(), { densityMode: 'dense' })
     const block = container.querySelector('[data-event-id="e1"]') as HTMLElement
     expect(block.dataset.density).toBe('dense')
-    expect(block.style.minHeight).toBe('2px')
+    expect(block.style.minHeight).toBe('22px')
   })
 
   it('attenuates sleep events and preserves keyboard activation', () => {
@@ -198,7 +198,7 @@ describe('EventBlock — dense weeks', () => {
     const { container } = renderBlock(positioned, { densityMode: 'dense', onClick })
     const block = container.querySelector('[data-event-id="e1"]') as HTMLElement
     expect(block.dataset.sleep).toBe('true')
-    expect(block.style.backgroundColor).toContain('64%')
+    expect(block.style.backgroundColor).toBe('var(--cat-sleep-bg)')
     block.focus()
     block.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     expect(onClick).toHaveBeenCalledWith(positioned.event, block)

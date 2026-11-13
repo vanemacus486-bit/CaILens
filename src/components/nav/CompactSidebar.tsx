@@ -79,7 +79,7 @@ export function CompactSidebar() {
       {/* 当前域内容由插件提供；关闭插件后为空 */}
       <PluginDomainPanel />
 
-      {/* 插件贡献的独立入口（非域页面，如补记） */}
+      {/* 插件贡献的独立入口（非域页面） */}
       <PluginNav compact />
 
       {/* ── /week：即将到来提醒 ── */}

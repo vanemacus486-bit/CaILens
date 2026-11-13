@@ -324,33 +324,32 @@ describe('FloatingEventCard', () => {
     expect(parseFloat(fill.style.width)).toBeCloseTo(3.125, 1)
   })
 
-  // E 版主张「打开即答案」：新建睡眠时不用先填两个时刻，
-  // 默认就是「从锚点往后排 8 小时」，按一次记录就走。
-  it('新建睡眠时默认从锚点往后排 8 小时，不用先填时间', () => {
-    // stone 分类直接映射到 sleep 模式，不用去点分类点
+  it('当天没有事件时，新建睡眠从当天最早的空白时间 00:00 开始', () => {
     renderCard({ defaultColor: 'stone' })
 
-    // 锚点是当天 10:00 → 默认区间 10:00–18:00，正好 8 小时
-    expect(screen.getByRole('button', { name: /调整入睡时间，当前 10:00/ })).toBeTruthy()
-    expect(screen.getByRole('button', { name: /调整醒来时间，当前 18:00/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /调整入睡时间，当前 00:00/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /调整醒来时间，当前 08:00/ })).toBeTruthy()
     expect(screen.getByText('8h00m')).toBeTruthy()
   })
 
-  it('点击当天空白区域创建睡眠时，从点击时刻开始排 8 小时', () => {
+  it('点击当天空白区域创建睡眠时，从当天最早的空白时间开始排 8 小时', () => {
     const start = new Date(2026, 5, 22, 10, 0).getTime()
     const end = start + 60 * 60_000
     renderCard({ defaultColor: 'stone', defaultTimes: { start, end } })
 
-    expect(screen.getByRole('button', { name: /调整入睡时间，当前 10:00/ })).toBeTruthy()
-    expect(screen.getByRole('button', { name: /调整醒来时间，当前 18:00/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /调整入睡时间，当前 00:00/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /调整醒来时间，当前 08:00/ })).toBeTruthy()
     expect(screen.getByText('8h00m')).toBeTruthy()
-    expect(screen.getByText(/6月22日 10:00 – 18:00/)).toBeTruthy()
+    expect(screen.getByText(/6月22日 00:00 – 08:00/)).toBeTruthy()
   })
 
-  it('当天 22:00 创建 8 小时睡眠时，从当天 22:00 跨到次日 06:00', () => {
+  it('当天最早空白在 22:00 时，从 22:00 跨到次日 06:00', () => {
     const start = new Date(2026, 5, 22, 22, 0).getTime()
     const end = start + 60 * 60_000
-    renderCard({ defaultColor: 'stone', defaultTimes: { start, end } })
+    renderCard({
+      defaultColor: 'stone', defaultTimes: { start, end },
+      existingEvents: [makeEvent({ startTime: new Date(2026, 5, 22).getTime(), endTime: start })],
+    })
 
     expect(screen.getByRole('button', { name: /调整入睡时间，当前 22:00/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: /调整醒来时间，当前 06:00/ })).toBeTruthy()
@@ -367,11 +366,41 @@ describe('FloatingEventCard', () => {
     const end = start + 60 * 60_000
     renderCard({ defaultColor: 'stone', defaultTimes: { start, end } })
 
-    expect(screen.getByRole('button', { name: /调整入睡时间，当前 02:00/ })).toBeTruthy()
-    expect(screen.getByRole('button', { name: /调整醒来时间，当前 10:00/ })).toBeTruthy()
-    expect(screen.getByText(/6月22日 02:00 – 10:00/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: /调整入睡时间，当前 00:00/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /调整醒来时间，当前 08:00/ })).toBeTruthy()
+    expect(screen.getByText(/6月22日 00:00 – 08:00/)).toBeTruthy()
     // 白天的小睡不跨天，头上不该出现「次日」
     expect(screen.queryByText(/次日/)).toBeNull()
+  })
+
+  it('切换睡眠分类时查找最早空白，保存的事件与入睡/醒来详情一致', async () => {
+    const startTime = new Date(2026, 5, 22, 3, 30).getTime()
+    const endTime = new Date(2026, 5, 22, 11, 30).getTime()
+    const { onSave } = renderCard({
+      existingEvents: [
+        makeEvent({ startTime: new Date(2026, 5, 22, 1).getTime(), endTime: startTime }),
+        makeEvent({ startTime: new Date(2026, 5, 21, 23).getTime(), endTime: new Date(2026, 5, 22, 2).getTime() }),
+      ],
+    })
+    fireEvent.click(screen.getByTitle(/Alt\+6/))
+    expect(screen.getByRole('button', { name: /调整入睡时间，当前 03:30/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '记录' }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+      startTime, endTime, typedKey: 'sleep',
+      typedData: expect.objectContaining({ bedtime: startTime, wakeTime: endTime }),
+    })))
+  })
+
+  it('整天空白已被占用时提示，并阻止自动保存到占用时段', async () => {
+    const { onSave } = renderCard({
+      defaultColor: 'stone',
+      existingEvents: [makeEvent({
+        startTime: new Date(2026, 5, 22).getTime(), endTime: new Date(2026, 5, 23).getTime(),
+      })],
+    })
+    expect(screen.getByText('当天没有空白时间，请手动设置睡眠时间')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '记录' }))
+    expect(onSave).not.toHaveBeenCalled()
   })
 
   // 快速记录是「补记刚才」：锚点是现在，睡的是这之前的 8 小时。
@@ -391,7 +420,10 @@ describe('FloatingEventCard', () => {
   it('拖动入睡圆点跨过零点时，日期基准跟着换日', () => {
     const start = new Date(2026, 5, 22, 22, 0).getTime()
     const end = start + 60 * 60_000
-    renderCard({ defaultColor: 'stone', defaultTimes: { start, end } })
+    renderCard({
+      defaultColor: 'stone', defaultTimes: { start, end },
+      existingEvents: [makeEvent({ startTime: new Date(2026, 5, 22).getTime(), endTime: start })],
+    })
 
     const band = document.querySelector('[data-sleep-band]') as HTMLElement
     band.getBoundingClientRect = () => ({
