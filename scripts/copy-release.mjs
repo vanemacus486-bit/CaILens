@@ -1,6 +1,25 @@
 import { readFileSync, copyFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+/**
+ * 工作目录若被标记为 Low Integrity（沙箱/加固残留的 Mandatory Label），
+ * 新建出来的 exe 会继承 Low IL —— 而 Windows 的 ShellExecuteEx 拒绝启动
+ * Low IL 映像，直接返回 ERROR_CANCELLED(1223)。表现就是双击/启动器
+ * （DeskBox 等走 ShellExecuteEx 的程序）报「无法打开此文件，可能未设置默认程序」。
+ * 因此发布产物必须显式抬到 Medium IL；非 Windows 或 icacls 不可用时静默跳过。
+ */
+function liftIntegrityLevel(file) {
+  if (process.platform !== 'win32') return;
+  try {
+    execFileSync('icacls', [file, '/setintegritylevel', 'Medium'], { stdio: 'ignore' });
+    console.log(`Lifted integrity → Medium: ${file}`);
+  } catch {
+    // 没有权限或 icacls 缺失不该阻断打包，只提示
+    console.warn(`warn: could not set integrity level on ${file}`);
+  }
+}
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');
@@ -32,6 +51,8 @@ if (target === 'tauri') {
     if (f === 'CaILens.exe' || f.endsWith('.dll')) {
       copyFileSync(join(targetDir, f), join(releaseDir, f));
       console.log(`Copied ${f} → release/`);
+      // 复制后会继承工作目录的完整性标签；Low IL 的 exe 起不来，必须抬平
+      liftIntegrityLevel(join(releaseDir, f));
       copied++;
     }
   }
