@@ -90,3 +90,6 @@ prototype/
 
 # 上面 *.png 默认全忽略；文档截图要能进库，单独放行
 docs/screenshots/*.png
+
+# 本地运行日志
+cailens-run.*.txt
