@@ -10,6 +10,7 @@ import type { FileSystemAdapter } from '@/data/adapters/FileSystemAdapter'
 import { clearEventCache } from './eventStore'
 import { useEventStore } from './eventStore'
 import { useTodoStore } from './todoStore'
+import { useTodoListStore } from './todoListStore'
 import { useProjectStore } from './projectStore'
 
 /**
@@ -28,6 +29,7 @@ export async function startFsWatcher(adapter: FileSystemAdapter): Promise<void> 
     // 的职责相悖）。reloadVisible 会同时刷新可见周/区间 + allEvents。
     await Promise.all([
       useTodoStore.getState().loadTodos().catch(() => {}),
+      useTodoListStore.getState().loadLists().catch(() => {}),
       useProjectStore.getState().loadAll().catch(() => {}),
       useEventStore.getState().reloadVisible().catch(() => {}),
     ])

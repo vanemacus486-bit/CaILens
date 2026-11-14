@@ -11,8 +11,8 @@ No account, no server, no telemetry.
 
 [中文](./README.md) · [Changelog](./CHANGELOG.md) · [Privacy](./PRIVACY.md)
 
-![version](https://img.shields.io/badge/version-3.24.6-c47a5a?style=flat-square)
-![tests](https://img.shields.io/badge/tests-1025_passing-2D7D46?style=flat-square)
+![version](https://img.shields.io/badge/version-4.0.0-c47a5a?style=flat-square)
+![tests](https://img.shields.io/badge/tests-1077_frontend_%2B_213_CLI-2D7D46?style=flat-square)
 ![platform](https://img.shields.io/badge/platform-Windows_·_Web-3A5A80?style=flat-square)
 ![typescript](https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square)
 ![license](https://img.shields.io/badge/license-AGPL--3.0-3A5A80?style=flat-square)
@@ -27,14 +27,14 @@ No account, no server, no telemetry.
 npx cailens open
 ```
 
-One command runs the latest web build (pulled from npm, no install, needs Node 20+). Run `cailens` alone to list every command — it is the read-only CLI that lets AI and scripts read your local data.
+Run the web app from the version published on npm (no global install, requires Node 20+). This repository's CLI lets AI and scripts query local data, manage events, projects, todos and lists, and execute linked batch operations. Run `cailens` alone for a command summary. To use the latest repository CLI, follow the source setup below.
 
 [![Windows](https://img.shields.io/badge/Windows-.exe-c47a5a?style=for-the-badge)](https://github.com/vanemacus486-bit/CaILens/releases/latest)
 [![Source](https://img.shields.io/badge/GitHub-source-1C1814?style=for-the-badge&logo=github&logoColor=white)](https://github.com/vanemacus486-bit/CaILens)
 
 </div>
 
-> **Note:** the prebuilt exe lags behind the latest code. For the newest features use `npx cailens open` or build from source.
+> **Version sources:** GitHub source, the npm package, and desktop Releases are published separately. Run or build from source for the latest repository features; pushing to GitHub does not publish an npm package.
 > **Platforms:** only Windows desktop and the web are maintained. The mobile shell (Capacitor / Android) has been removed.
 
 ---
@@ -54,7 +54,7 @@ Alexander Lyubishchev logged every hour of every day for 56 years, until his dea
 - **Record, don't plan.** There is no schedule here. You log what already happened — not promises about tomorrow. See first, judge later.
 - **Local-first.** All data lives in your device's IndexedDB. No account, no server, no network, no telemetry. Your time diary is yours alone.
 - **Quiet by design.** Warm neutrals, serif headings, a restrained rust accent. The app never nags, rates, or interrupts — the only thing that keeps moving is the "now" line.
-- **Code quality over feature count.** TypeScript strict mode, 1025 tests, one-way layered dependencies.
+- **Code quality over feature count.** TypeScript strict mode, independent frontend and CLI regression suites, one-way layered dependencies.
 
 ---
 
@@ -104,7 +104,7 @@ The review domain is split into five independently toggleable views — turn any
 
 ### Details
 - **6 fixed categories** (primary focus / secondary focus / chores / self-improvement / rest & leisure / sleep), with editable names and weekly budgets.
-- **2 visual styles** (`graphite` warm neutral / `tide` full-canvas dark) plus light / dark mode; event colors are WCAG AA contrast audited.
+- **Warm paper styling** (`graphite`) with light / dark mode.
 - **Global search** (`Ctrl+K`), **~30 customizable shortcuts**, **Chinese / English i18n**.
 - **In-app auto-update** (Windows) — check, download, verify, install, and restart, all inside the settings page.
 
@@ -117,7 +117,7 @@ The review domain is split into five independently toggleable views — turn any
 
 ## CLI for AI and scripts
 
-Inspired by Obsidian CLI's command discovery and `key=value` arguments. Read local data with JSON output:
+Inspired by Obsidian CLI's command discovery and `key=value` arguments. Query local data and manage desktop events, projects, todos, and lists with JSON output:
 
 ```powershell
 cailens            # terminal summary
@@ -126,9 +126,33 @@ cailens status
 cailens events from=2026-11-01 to=2026-12-01 limit=20
 cailens search query=reading
 cailens stats group=project
+cailens event-create title=Reading start=2026-11-14T10:00:00+08:00 end=2026-11-14T11:00:00+08:00
+cailens event-delete id=EVENT_ID
+cailens event-restore id=EVENT_ID
+cailens project-create id=reading name=Reading category=accent
+cailens todo-list-create id=weekly name=Weekly
+cailens todo-create title=Read-a-chapter project=reading list=weekly priority=high
+cailens todo-update id=TODO_ID status=done
+cailens batch file=plan.json dry-run=true  # Preflight a multi-step plan
+cailens batch file=plan.json               # Execute with previous-step ID references
 ```
 
-The CLI discovers the desktop storage directory or accepts `source=PATH` / `CAILENS_SOURCE` for JSON exports and encrypted `.cailens` backups. It supports events, projects, todos, categories, cross-table search, summaries, context, pagination, field selection, and structured errors. Export browser data before querying it. See the [CLI guide](./docs/cli.md) for source, encryption, and time semantics. From the source tree, run `npm link` once to register the global command, or use `npm run --silent cli -- ...`. `cailens open` launches the web app.
+The CLI discovers the desktop storage directory or accepts `source=PATH` / `CAILENS_SOURCE` for JSON exports and encrypted `.cailens` backups. It supports creation, partial updates, soft deletion and restoration for events, projects, todos and todo lists; project/todo archiving and daily todo completion; plus queries for categories, cross-table search, summaries, context, pagination, field selection, dry runs, revision checks, and structured errors. Batch plans support previous-step ID references, full preflight, and explicit partial-commit results. Writes require a desktop storage directory; exported snapshots remain read-only. Export browser data before querying it. See the [CLI guide](./docs/cli.md) for source, encryption, and time semantics.
+
+Run from source (Node.js 20+):
+
+```powershell
+git clone https://github.com/vanemacus486-bit/CaILens.git
+cd CaILens
+npm ci
+npm link
+cailens help
+cailens help batch
+```
+
+`npm link` points the global command at this source directory. You can also run `npm run --silent cli -- ...` directly. `cailens open` launches the web app. Before your first write, select a storage directory in the desktop app and verify it with `cailens status`; the CLI does not write browser IndexedDB directly.
+
+Batch plans use `version:1` and up to 100 `operations`. Declare an `as` alias and reference it as `$alias` in later `id/project/list` options. See the [batch guide](./docs/cli.md#批量执行一次调用完成多步) for a complete JSON example. All operations are preflighted in memory, and `dry-run=true` leaves data unchanged. Commits are sequential; exit code `6` means partial completion. Inspect `error.details.results` before continuing with remaining operations.
 
 ---
 
@@ -136,7 +160,7 @@ The CLI discovers the desktop storage directory or accepts `source=PATH` / `CAIL
 
 > A **pure front-end, local-first, backend-free** app that still has to carry calendar interaction, a statistics engine, and desktop packaging. A few engineering decisions worth noting:
 
-- **One-way layered architecture** — `use-cases → domain → data → stores → features`, reverse dependencies forbidden. `domain/` is side-effect free (no React, no IndexedDB), which is why 1025 unit tests can cover it completely.
+- **One-way layered architecture** — `use-cases → domain → data → stores → features`, reverse dependencies forbidden. `domain/` is side-effect free (no React, no IndexedDB), so its logic is independently testable; the CLI adds real-process and desktop-storage integration regressions.
 - **A hand-written week view, no calendar library** — overlapping-event layout, drag-to-move and drag-to-resize are all self-implemented. The core is a **minute-axis coordinate system** (0..7×1440), which reduces cross-midnight dragging to simple arithmetic; the ghost layer drives the DOM directly via `requestAnimationFrame`.
 - **Pure-function statistics engine** — week stats, time-of-day aggregation, sleep stability metrics (drift via linear regression), diet and hygiene frequencies, data-maturity scoring — all testable pure functions.
 - **Plugin-based domains** — planning and review are not hard-coded pages but plugins. The review domain is a shell plus five view plugins, each toggled independently; the shell dispatches only by the `domain` / `domainViews` contract and never imports plugin internals.

@@ -40,7 +40,7 @@ async function stat(file, optional = false) {
 }
 
 // Check ancestors as well: lstat(file) alone would still follow a linked parent.
-async function checkPath(file, optional = false) {
+export async function checkPath(file, optional = false) {
   const parsed = path.parse(file)
   let current = parsed.root
   const parts = file.slice(parsed.root.length).split(path.sep).filter(Boolean)
@@ -110,6 +110,8 @@ async function list(dir) {
 
 async function directory(root) {
   const tables = { events: [], weeklyEstimates: [] }
+  const eventFiles = new Map()
+  const fileContents = new Map()
   let recognized = false
   for (const table of SINGLE_TABLES) {
     tables[table] = []
@@ -117,7 +119,9 @@ async function directory(root) {
     const info = await stat(file, true)
     if (!info) continue
     if (!info.isFile()) fail('SOURCE_FORMAT', `预期普通文件: ${file}`)
-    tables[table] = rows(unpack(json(await text(file), file), table, file, table === 'settings' || table === 'profile'), table, file)
+    const content = await text(file)
+    fileContents.set(file, content)
+    tables[table] = rows(unpack(json(content, file), table, file, table === 'settings' || table === 'profile'), table, file)
     recognized = true
   }
   for (const [folder, type, table, recursive] of [['events', 'event', 'events', true], ['estimates', 'estimates', 'weeklyEstimates', false]]) {
@@ -135,10 +139,13 @@ async function directory(root) {
         } else if (entry.name.endsWith('.json')) {
           const checked = await stat(file)
           if (!checked.isFile()) fail('SOURCE_FORMAT', `预期普通文件: ${file}`)
-          const parsed = json(await text(file), file)
+          const content = await text(file)
+          fileContents.set(file, content)
+          const parsed = json(content, file)
           const data = unpack(parsed, type, file, type === 'event')
           if (type === 'estimates' && !Number.isFinite(parsed.weekStart)) fail('SOURCE_FORMAT', `estimates.weekStart 必须是时间戳: ${file}`)
           tables[table].push(...rows(data, table, file, seen))
+          if (table === 'events') eventFiles.set(data[0].id, file)
           recognized = true
         }
       }
@@ -146,7 +153,7 @@ async function directory(root) {
     await scan(dir)
   }
   if (!recognized) fail('SOURCE_FORMAT', `未找到有效的 CaILens 文件存储表: ${root}。${HELP}`)
-  return { kind: 'directory', path: root, tables, limitations: [`文件存储不持久化以下内存表，目录来源中不可用: ${MEMORY_TABLES.join(', ')}。请使用完整快照读取这些表。`] }
+  return { kind: 'directory', path: root, tables, eventFiles, fileContents, limitations: [`文件存储不持久化以下内存表，目录来源中不可用: ${MEMORY_TABLES.join(', ')}。请使用完整快照读取这些表。`] }
 }
 
 function snapshot(parsed, file) {

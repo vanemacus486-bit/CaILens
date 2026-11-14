@@ -11,8 +11,8 @@
 
 [English](./README.en.md) · [更新日志](./CHANGELOG.md) · [隐私政策](./PRIVACY.md)
 
-![version](https://img.shields.io/badge/version-3.24.6-c47a5a?style=flat-square)
-![tests](https://img.shields.io/badge/tests-1025_passing-2D7D46?style=flat-square)
+![version](https://img.shields.io/badge/version-4.0.0-c47a5a?style=flat-square)
+![tests](https://img.shields.io/badge/tests-1077_frontend_%2B_213_CLI-2D7D46?style=flat-square)
 ![platform](https://img.shields.io/badge/platform-Windows_·_Web-3A5A80?style=flat-square)
 ![typescript](https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square)
 ![license](https://img.shields.io/badge/license-AGPL--3.0-3A5A80?style=flat-square)
@@ -27,14 +27,14 @@
 npx cailens open
 ```
 
-一行命令启动最新版网页（自动从 npm 拉取，无需安装，需 Node 20+）。终端输入 `cailens` 列出全部命令——它是给 AI 与脚本读取本地数据的只读 CLI。
+一行命令运行 npm 已发布版本的网页应用（无需全局安装，需 Node 20+）。本仓库的 CLI 支持 AI 与脚本查询本地数据，管理事件、项目、待办和清单，并批量执行关联操作；终端输入 `cailens` 查看命令摘要。使用仓库最新 CLI 请按下方说明从源码运行。
 
 [![Windows](https://img.shields.io/badge/Windows-.exe-c47a5a?style=for-the-badge)](https://github.com/vanemacus486-bit/CaILens/releases/latest)
 [![GitHub](https://img.shields.io/badge/GitHub-source-1C1814?style=for-the-badge&logo=github&logoColor=white)](https://github.com/vanemacus486-bit/CaILens)
 
 </div>
 
-> **注意：** 预构建的 exe 会滞后于最新代码。想体验最新功能请用 `npx cailens open` 或从源码构建。
+> **版本来源：** GitHub 源码、npm 包与 Releases 桌面安装包分别发布，功能以各自版本为准。体验本仓库最新功能请从源码运行或构建；推送 GitHub 不会自动发布 npm 包。
 > **平台：** 只维护 Windows 桌面与 Web 两端，移动端（Capacitor / Android）已移除。
 
 ---
@@ -54,7 +54,7 @@ npx cailens open
 - **记录，不规划。** 这里没有日程。你记录的是已经发生的事，不是对明天的承诺。先看见，再判断。
 - **本地优先。** 数据全部存在你设备的 IndexedDB 里。没有账号、没有服务器、不联网、不上报。你的时间日记只属于你。
 - **安静的设计。** 暖中性色调，衬线标题，克制的焦橙主色。应用不催促、不评价、不打扰——唯一持续动起来的，是代表「现在」的当前时间红线。
-- **代码质量优先于功能数量。** TypeScript 严格模式，1025 个测试，单向依赖分层。
+- **代码质量优先于功能数量。** TypeScript 严格模式，前端与 CLI 独立回归测试，单向依赖分层。
 
 ---
 
@@ -104,7 +104,7 @@ npx cailens open
 
 ### 体验细节
 - **6 个固定分类**（主要矛盾 / 次要矛盾 / 庶务时间 / 个人提升 / 休息娱乐 / 睡眠时长），名称与每周预算可改。
-- **2 套视觉风格**（`graphite` 暖中性 / `tide` 全画布深底）+ 浅 / 深模式，事件色经 WCAG AA 对比度审计。
+- **暖纸底视觉风格**（`graphite`）+ 浅 / 深模式。
 - **全局搜索**（`Ctrl+K`）、**近 30 个可自定义快捷键**、**中 / 英 i18n**。
 - **应用内自动更新**（Windows）——检查、下载、校验、安装、重启，全程在设置页内完成。
 
@@ -117,7 +117,7 @@ npx cailens open
 
 ## AI / 脚本 CLI
 
-参考 Obsidian CLI 的命令发现与 `key=value` 参数，提供本地只读查询，默认输出 JSON：
+参考 Obsidian CLI 的命令发现与 `key=value` 参数，提供本地查询与事件、项目、待办管理，默认输出 JSON：
 
 ```powershell
 cailens            # 终端摘要
@@ -126,11 +126,33 @@ cailens status
 cailens events from=2026-11-01 to=2026-12-01 limit=20
 cailens search query=阅读
 cailens stats group=project
+cailens event-create title=阅读 start=2026-11-14T10:00:00+08:00 end=2026-11-14T11:00:00+08:00
+cailens event-delete id=EVENT_ID
+cailens event-restore id=EVENT_ID
+cailens project-create id=reading name=阅读 category=accent
+cailens todo-list-create id=weekly name=本周
+cailens todo-create title=读完一章 project=reading list=weekly priority=high
+cailens todo-update id=TODO_ID status=done
+cailens batch file=plan.json dry-run=true  # 一次预检多步计划
+cailens batch file=plan.json               # 正式执行，支持前步 ID 引用
 ```
 
-自动读取桌面配置的数据目录，也支持 `source=路径` / `CAILENS_SOURCE` 指定 JSON 导出或加密 `.cailens` 备份。提供事件、项目、待办、分类、跨表搜索、时间汇总和一次性上下文；支持分页、字段选择、明确错误码。网页数据请先导出再读取。完整参数、数据源和时间语义见 [CLI 文档](./docs/cli.md)。
+自动读取桌面配置的数据目录，也支持 `source=路径` / `CAILENS_SOURCE` 指定 JSON 导出或加密 `.cailens` 备份。提供事件、项目、待办、清单的增改删恢复和项目/待办归档，以及分类、跨表搜索、时间汇总和一次性上下文查询；支持分页、字段选择、预演、版本检查和明确错误码；批量计划支持前步 ID 引用、全量预检和部分提交反馈。写入面向桌面存储目录，导出文件保持只读。网页数据请先导出再读取。完整参数、数据源和时间语义见 [CLI 文档](./docs/cli.md)。
 
-从源码使用：先 `npm link` 注册全局命令，或 `npm run --silent cli -- ...`。`cailens open` 启动网页版。
+从源码使用（Node.js 20+）：
+
+```powershell
+git clone https://github.com/vanemacus486-bit/CaILens.git
+cd CaILens
+npm ci
+npm link
+cailens help
+cailens help batch
+```
+
+`npm link` 将全局命令链接到该源码目录；也可直接运行 `npm run --silent cli -- ...`。`cailens open` 启动网页版。首次写入前，在桌面应用中选好存储目录，再执行 `cailens status` 核对来源；CLI 不直接写浏览器 IndexedDB。
+
+批量计划使用 `version:1` 和 `operations`，最多 100 步。步骤可通过 `as` 声明别名，后续 `id/project/list` 使用 `$别名` 引用；完整 JSON 示例见 [批量执行说明](./docs/cli.md#批量执行一次调用完成多步)。所有步骤先在内存中预检，`dry-run=true` 保持数据原样。正式提交逐步落盘；退出码 `6` 表示部分完成，请先检查 `error.details.results`，再继续剩余操作。
 
 ---
 
@@ -138,7 +160,7 @@ cailens stats group=project
 
 > 这是一个**纯前端、本地优先、无后端**的应用，却要承载日历交互、统计引擎和桌面打包。几个有意思的工程决策：
 
-- **单向依赖分层架构** —— `use-cases → domain → data → stores → features`，严禁反向依赖。`domain/` 层零副作用（不碰 React、不碰 IndexedDB），因此可被 1025 个单元测试完整覆盖。
+- **单向依赖分层架构** —— `use-cases → domain → data → stores → features`，严禁反向依赖。`domain/` 层零副作用（不碰 React、不碰 IndexedDB），纯逻辑可独立测试；CLI 另有真实进程与桌面存储集成回归。
 - **手写周视图，不用日历库** —— 重叠事件并排布局、拖拽移动 / 改时长全部自实现。核心是一个**分钟轴坐标系**（0..7×1440），跨天拖拽退化为简单加减法，ghost 浮层用 `requestAnimationFrame` 直接操作 DOM。
 - **纯函数统计引擎** —— 周统计、时段聚合、睡眠稳态指标（线性回归算漂移）、饮食与卫生频次、数据成熟度判定，全部是可测试的纯函数。
 - **插件化主域** —— 规划与复盘不是硬编码页面，而是插件。复盘域拆成「外壳 + 五个子视图插件」，每格可单独关闭；主体只按 `domain` / `domainViews` 契约分派，不 import 插件内部。

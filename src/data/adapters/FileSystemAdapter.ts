@@ -1116,7 +1116,7 @@ export class FileSystemAdapter implements StorageAdapter {
   async startWatching(onChange: () => void): Promise<void> {
     if (!this.rootPath) return
     await watchDir(this.rootPath)
-    // 去抖:合并一次原子写产生的多个事件,且只对"外部"变更重扫(自写被 runScan 跳过)
+    // 去抖:合并一次原子写产生的多个事件,自写窗口内延后扫描以免漏掉同时发生的外部变更。
     this.unlistenFs = await onFsChange(() => this.scheduleScan(onChange))
   }
 
@@ -1131,8 +1131,12 @@ export class FileSystemAdapter implements StorageAdapter {
   private async runScan(onChange: () => void): Promise<void> {
     const rootPath = this.rootPath
     if (!rootPath) return
-    // 1) 自写回声:应用刚写过盘,内存早已是最新,跳过(治本:解决卡顿 + 已删条目复活)
-    if (isWithinSelfWriteWindow()) return
+    // 1) 自写窗口内无法区分回声与同时发生的外部写入。保留一次延后扫描,
+    // 等应用写盘稳定后再取权威快照;直接跳过会永久漏掉 CLI 的最后一次变更。
+    if (isWithinSelfWriteWindow()) {
+      this.scheduleScan(onChange)
+      return
+    }
     // 2) 串行化:正在扫描时不并发再扫,只排队一次
     if (this.scanning) { this.rescanQueued = true; return }
     this.scanning = true
