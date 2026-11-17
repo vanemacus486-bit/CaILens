@@ -4,7 +4,7 @@
 
 ## 运行
 
-需要 Node.js 20+ 和项目依赖。在源码目录执行一次 `npm link` 注册全局命令，之后任意终端直接使用 `cailens`：
+需要 Node.js **20.19.0 或更新版本**（加密依赖的最低要求）。Windows 桌面发布版可在「设置 → 关于 → 高级 → 开启命令行」注册，不需要源码、npm 或 Vite；安装 Node.js 后开启即可。源码用户也可执行一次 `npm link` 注册全局命令，之后任意终端直接使用 `cailens`：
 
 ```powershell
 npm link               # 只需一次
@@ -14,7 +14,56 @@ cailens version
 cailens events from=2026-11-01 to=2026-12-01 limit=20
 ```
 
-未注册全局命令时也可以用 `npm run --silent cli -- <command>`。`cailens open` 启动原有网页版。`npm link` 建立的是指向本仓库的链接，移动或删除仓库后需重新注册；卸载用 `npm unlink -g cailens`。安装发布版包后则直接使用包内命令。
+未注册全局命令时也可以用 `npm run --silent cli -- <command>`。源码 / npm 版的 `cailens open` 直接用当前 Node 启动本地已安装的 Vite，仅监听 `127.0.0.1`；缺少依赖时明确报错，不通过 npx 下载执行；桌面设置注册的版本打开注册时的桌面程序。`npm link` 建立的是指向本仓库的链接，移动或删除仓库后需重新注册；卸载用 `npm unlink -g cailens`。已有 npm 同名命令时，桌面注册会报告冲突，请先选择保留哪一种安装方式。
+
+### Windows 桌面注册与撤销
+
+桌面开关将完整 CLI 与生产依赖复制到 `%LOCALAPPDATA%\CaILens\cli\runtime`，在专属 `bin\cailens.cmd` 中固定当前 Node.exe 路径，并把该 `bin` 目录追加到 **HKCU 用户 PATH**。不修改系统 PATH，不要求管理员权限；用户 PATH 的其他条目和原始注册表类型保持不变。开启或关闭后重新打开终端，必要时重启终端宿主（如 Windows Terminal / VS Code）。状态反映持久化用户 PATH 和实际可执行资源，不代表已打开终端已刷新环境。
+
+开启时实际运行 Node 版本检查，并分别加载 CLI 模块及 `age-encryption` 验证资源完整性。没有 Node、版本过旧、资源缺失、PATH 中存在其他 `cailens`、注册位置存在陌生文件或链接 / junction 时返回明确错误，不覆盖第三方命令。已注册后若 Node 被移动或卸载，状态返回 `enabled=false` 与原因；安装好 Node 后再次开启可修复。桌面程序搬家后重新开启可更新 `cailens open` 的目标。
+
+关闭只移除匹配所有权记录的命令文件，以及本功能追加的专属 PATH 项；其他 PATH 修改和用户数据保留。运行时缓存和注册凭据保留，便于失败恢复与重新启用。若命令文件被其他程序修改，关闭返回冲突并保留文件。当前桌面开关仅支持 Windows，macOS / Linux 可使用 Node CLI 的 `npm link`。
+
+### 桌面集成 API 与资源打包
+
+后端 `src-tauri/src/cli_commands.rs` 的 `cli_status`、`cli_enable`、`cli_disable` 均为异步 Tauri commands；阻塞文件 / 注册表 / 子进程操作在 `spawn_blocking` 中执行。三者无前端参数，返回同一 camelCase 状态对象：
+
+```ts
+interface CliStatus {
+  supported: boolean
+  enabled: boolean           // 所有权、用户 PATH、Node、部署依赖均正常且无同名冲突
+  installed: boolean         // 存在且匹配本功能所有权记录的 shim
+  canEnable: boolean         // 当前前置条件足以开启 / 修复
+  nodeAvailable: boolean
+  nodePath: string | null
+  nodeVersion: string | null
+  resourcesAvailable: boolean
+  commandPath: string | null
+  reason: string | null
+  restartTerminal: boolean
+}
+// invoke<CliStatus>('cli_status' | 'cli_enable' | 'cli_disable')
+```
+
+操作失败 reject 一个带 `CLI_NODE`、`CLI_RESOURCE`、`CLI_CONFLICT`、`CLI_REGISTRY`、`CLI_IO` 等前缀的可读字符串。集成方在 `lib.rs` 添加 `mod cli_commands;`，并在现有 `generate_handler!` 中注册 `cli_commands::cli_status`、`cli_commands::cli_enable`、`cli_commands::cli_disable`。现有 `serde`、`serde_json`、`tauri` 依赖已足够，**无新增 Cargo 依赖或 feature**；Windows 注册表及环境刷新使用系统库 FFI。
+
+构建前运行 `node scripts/prepare-cli.mjs`（也支持显式输出目录作为首个参数）。它从当前安装的 `node_modules` 解析并复制 `age-encryption` 的生产依赖闭包，保留依赖的嵌套版本、package.json、WASM 和许可证，生成自含 ESM 包 `src-tauri/resources/cli/`。依赖未安装时构建立即失败，不会发出缺少解密能力的半包。生成目录应加入 gitignore，勿作为源码提交。
+
+`tauri.conf.json` 需要：
+
+```json
+{
+  "build": {
+    "beforeDevCommand": "node scripts/prepare-cli.mjs && npm run dev",
+    "beforeBuildCommand": "node scripts/prepare-cli.mjs && npm run build"
+  },
+  "bundle": {
+    "resources": { "resources/cli/": "cli/" }
+  }
+}
+```
+
+请合并到既有配置而非替换其他键。发布版由 `app.path().resource_dir()/cli` 加载；debug 构建可回退到源码中的生成目录。`scripts/copy-release.mjs tauri` 同时部署 `release/cli/`，因此便携发布必须携带 **CaILens.exe、所需 DLL、整个 cli 目录**，不能只复制 exe。运行阶段不下载任何依赖；本方案不打包 Node 本体，需要用户自行安装满足版本要求的 Node.js。
 
 ## 选择数据源
 

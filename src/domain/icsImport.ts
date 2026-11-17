@@ -118,11 +118,12 @@ export function parseIcs(icsText: string): ImportResult {
  */
 export function classifyEvent(
   title: string,
-  categories: ReadonlyArray<{ id: CategoryId; folders: readonly { keywords: readonly string[] }[] }>,
+  categories: ReadonlyArray<{ id: CategoryId; deletedAt?: number | null; folders: readonly { keywords: readonly string[] }[] }>,
 ): CategoryId | null {
   if (!title) return null
   const lower = title.toLowerCase()
   for (const cat of categories) {
+    if (cat.deletedAt) continue
     for (const folder of cat.folders ?? []) {
       for (const kw of folder.keywords) {
         if (kw && lower.includes(kw.toLowerCase())) return cat.id
@@ -138,7 +139,7 @@ export function classifyEvent(
  */
 export function aggregateByName(
   events: readonly ImportedEvent[],
-  categories: ReadonlyArray<{ id: CategoryId; folders: readonly { keywords: readonly string[] }[] }>,
+  categories: ReadonlyArray<{ id: CategoryId; deletedAt?: number | null; folders: readonly { keywords: readonly string[] }[] }>,
 ): EventNameGroup[] {
   const map = new Map<string, ImportedEvent[]>()
   for (const e of events) {

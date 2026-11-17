@@ -57,7 +57,7 @@ function computeByCategory(clipped: CalendarEvent[]): Record<CategoryId, number>
   const result = emptyByCategory()
   if (clipped.length === 0) return result
 
-  for (const catId of CATEGORY_IDS) {
+  for (const catId of new Set([...CATEGORY_IDS, ...clipped.map((e) => e.categoryId)])) {
     const intervals: Array<[number, number]> = clipped
       .filter((e) => e.categoryId === catId)
       .map((e) => [e.startTime, e.endTime])

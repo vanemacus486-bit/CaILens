@@ -1,4 +1,4 @@
-import { readFileSync, copyFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, copyFileSync, cpSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -45,6 +45,15 @@ if (target === 'tauri') {
   const nsisDir = join(bundleDir, 'nsis');
 
   let copied = 0;
+
+  // A portable exe has no installer to deploy Tauri resources. Ship the complete
+  // relocatable CLI beside it, matching bundle.resources' `cli/` destination.
+  const cliResources = join(root, 'src-tauri', 'resources', 'cli');
+  if (!existsSync(join(cliResources, 'bin', 'cailens.js'))) {
+    throw new Error('Desktop CLI resources are missing. Run node scripts/prepare-cli.mjs before tauri build.');
+  }
+  cpSync(cliResources, join(releaseDir, 'cli'), { recursive: true });
+  console.log('Copied desktop CLI resources → release/cli/ (keep beside CaILens.exe)');
 
   // Copy raw exe + DLLs (always needed alongside exe)
   for (const f of readdirSync(targetDir)) {

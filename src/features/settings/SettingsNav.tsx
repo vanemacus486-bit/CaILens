@@ -9,6 +9,7 @@ import {
   Package,
   Palette,
   Search,
+  Tags,
   type LucideIcon,
 } from 'lucide-react'
 import { useUIStore, type SettingsTab } from '@/stores/uiStore'
@@ -38,6 +39,7 @@ const ICONS: Record<SettingsTabIcon, LucideIcon> = {
   palette: Palette,
   layout: LayoutGrid,
   folder: FolderOpen,
+  tags: Tags,
   keyboard: Keyboard,
   blocks: Blocks,
   package: Package,

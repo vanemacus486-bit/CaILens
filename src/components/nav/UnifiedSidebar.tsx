@@ -33,7 +33,7 @@ import type { DayMark } from '@/domain/dayMark'
 import { marksOnDay, upcomingMarks, formatRelativeDay } from '@/domain/dayMark'
 import { startOfLocalDay } from '@/domain/habitPlan'
 import type { EventColor } from '@/domain/event'
-import { EVENT_COLORS } from '@/domain/event'
+import { useCategoryStore } from '@/stores/categoryStore'
 import { formatISODate, getWeekStart, parseISODate } from '@/domain/time'
 import { activeLocationAt } from '@/domain/location'
 import { useLocationStore } from '@/stores/locationStore'
@@ -123,6 +123,7 @@ function DayMarkEditor({
   onUpdate: (mark: DayMark) => void; onDelete: (id: string) => void; onClose: () => void
   t: (key: TranslationKey, ...args: (string | number)[]) => string
 }) {
+  const categories = useCategoryStore((s) => s.categories)
   const [label, setLabel] = useState('')
   const [color, setColor] = useState<EventColor | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -186,7 +187,7 @@ function DayMarkEditor({
         <div className="flex items-center gap-2 mb-3">
           <span className="text-xs text-text-tertiary flex-shrink-0">{t('dayMark.color')}:</span>
           <div className="flex gap-1.5">
-            {EVENT_COLORS.map((ec) => {
+            {categories.filter((c) => !c.deletedAt).map(({ id: ec }) => {
               const selected = color === ec || (!color && ec === 'accent' && !editingMark)
               return (
                 <button key={ec} onClick={() => setColor(ec === color ? null : ec)}

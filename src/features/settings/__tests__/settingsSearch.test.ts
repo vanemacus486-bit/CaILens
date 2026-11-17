@@ -66,6 +66,12 @@ describe('searchSettings — 中英文与跨页', () => {
     expect(hits).toContain('interface-language')
   })
 
+  it('高级选项可按命令行和 GPU 关键词搜索', () => {
+    expect(anchors('命令行')).toContain('about-cli')
+    expect(anchors('cli')).toContain('about-cli')
+    expect(anchors('GPU')).toContain('about-hardware-acceleration')
+  })
+
   it('模糊输入也能命中', () => {
     expect(anchors('lng')).toContain('about-language')
   })
@@ -106,10 +112,19 @@ describe('searchSettings — 动态来源', () => {
     )
   })
 
-  it('分类项指向核心插件页的分类行', () => {
+  it('分类项指向「分类」页的分类行', () => {
     const hits = searchSettings('主要矛盾', INDEX)
     expect(hits).toContainEqual(
-      expect.objectContaining({ anchor: 'category-accent', tab: 'core-plugins' }),
+      expect.objectContaining({ anchor: 'category-accent', tab: 'categories' }),
+    )
+  })
+
+  it('饮食 / 卫生 / 睡眠可按类型记录找到，并落在「分类」页', () => {
+    expect(searchSettings('饮食', INDEX)).toContainEqual(
+      expect.objectContaining({ anchor: 'categories-typed', tab: 'categories' }),
+    )
+    expect(searchSettings('卫生', INDEX)).toContainEqual(
+      expect.objectContaining({ anchor: 'categories-typed', tab: 'categories' }),
     )
   })
 })

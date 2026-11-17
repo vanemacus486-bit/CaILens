@@ -8,10 +8,13 @@
 
 import type { FileSystemAdapter } from '@/data/adapters/FileSystemAdapter'
 import { clearEventCache } from './eventStore'
+import { useCategoryStore } from './categoryStore'
 import { useEventStore } from './eventStore'
 import { useTodoStore } from './todoStore'
 import { useTodoListStore } from './todoListStore'
 import { useProjectStore } from './projectStore'
+import { useAppSettingsStore } from './settingsStore'
+import { showErrorSnackbar } from '@/components/ui/snackbar'
 
 /**
  * 挂起文件系统监听，数据变更时自动刷新所有相关 store。
@@ -28,6 +31,11 @@ export async function startFsWatcher(adapter: FileSystemAdapter): Promise<void> 
     // 当前周视图读的是 events，外部改文件时不会刷新（与本模块「外部编辑即时同步」
     // 的职责相悖）。reloadVisible 会同时刷新可见周/区间 + allEvents。
     await Promise.all([
+      useCategoryStore.getState().loadCategories(),
+      useAppSettingsStore.getState().loadSettings().catch((error: unknown) => {
+        console.error('[watchdog] settings refresh failed', error)
+        showErrorSnackbar('设置刷新失败，请重新打开设置后重试')
+      }),
       useTodoStore.getState().loadTodos().catch(() => {}),
       useTodoListStore.getState().loadLists().catch(() => {}),
       useProjectStore.getState().loadAll().catch(() => {}),

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react'
 import type { PluginDefinition } from '@/plugins/types'
 
 /**
@@ -87,6 +87,7 @@ describe('SettingsPlugins — 列表与开关', () => {
     const betaSwitch = screen.getAllByRole('switch')[1]
     fireEvent.click(betaSwitch)
     expect(storeState.setPluginEnabled).toHaveBeenCalledWith('beta', true)
+    await screen.findByRole('status')
   })
 
   it('卡片显示声明的表名', async () => {
@@ -94,6 +95,54 @@ describe('SettingsPlugins — 列表与开关', () => {
     registry.registerPlugin(plugin({ id: 'with-tables', name: '有表插件', tables: ['chronicles'] }))
     await renderPage()
     expect(screen.getByText(/chronicles/)).toBeTruthy()
+  })
+})
+
+describe('SettingsPlugins — 分区与生效反馈', () => {
+  it('核心页按域归属显示规划与复盘，第三方组不混入核心页', async () => {
+    registry._resetRegistry()
+    const domain = (id: string, label: string, shortcutOrder: number) => ({ id, label, shortcutOrder, path: `/${id}`, to: `/${id}`, icon: 'Package' })
+    registry.registerPlugins([
+      plugin({ id: 'plan-owner', name: '规划外壳', domain: domain('plan', '规划', 2) }),
+      plugin({ id: 'review-owner', name: '复盘外壳', domain: domain('review', '复盘', 3) }),
+      plugin({ id: 'sleep', name: '睡眠', domainViews: [{ domainId: 'review', id: 'sleep', label: '睡眠', order: 1, icon: 'Moon', component: async () => ({ default: () => null }) }] }),
+    ])
+    storeState.settings = { enabledPlugins: { 'review-owner': false } }
+    const { SettingsPlugins } = await import('../SettingsPlugins')
+    render(<SettingsPlugins onlyOrigin="core" />)
+    expect(within(screen.getByTestId('plugin-group-plan')).getByText('规划外壳')).toBeTruthy()
+    const review = screen.getByTestId('plugin-group-review')
+    expect(within(review).getByText('睡眠')).toBeTruthy()
+    expect(within(review).getByText(/需先启用「复盘外壳」/)).toBeTruthy()
+    expect(screen.queryByTestId('plugin-group-third-party')).toBeNull()
+  })
+
+  it('保存期间禁用开关，成功后说明即时生效', async () => {
+    let finish: (() => void) | undefined
+    storeState.setPluginEnabled = vi.fn(() => new Promise<void>((resolve) => { finish = resolve }))
+    await renderPage()
+    const toggle = screen.getAllByRole('switch')[0]
+    fireEvent.click(toggle)
+    expect(toggle).toBeDisabled()
+    finish?.()
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('无需重启'))
+    expect(toggle).toBeEnabled()
+  })
+
+  it('失败时保留开关原值并显示可见错误', async () => {
+    storeState.setPluginEnabled = vi.fn(() => Promise.reject(new Error('disk full')))
+    await renderPage()
+    const toggle = screen.getAllByRole('switch')[0]
+    fireEvent.click(toggle)
+    expect(await screen.findByRole('alert')).toHaveTextContent('disk full')
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('仅第三方页为空时仍显示第三方说明，不显示核心分组', async () => {
+    const { SettingsPlugins } = await import('../SettingsPlugins')
+    render(<SettingsPlugins onlyOrigin="third-party" />)
+    expect(screen.getByText(/暂未支持第三方插件/)).toBeTruthy()
+    expect(screen.queryByTestId('plugin-group-core')).toBeNull()
   })
 })
 

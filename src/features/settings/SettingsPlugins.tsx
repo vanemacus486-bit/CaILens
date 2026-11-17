@@ -8,6 +8,7 @@ import {
   countPlugins,
   filterPluginCards,
   groupPluginCards,
+  groupCorePluginCards,
   type PluginCard,
   type PluginStatusFilter,
 } from '@/plugins/marketplace'
@@ -46,7 +47,12 @@ export function SettingsPlugins({ onlyOrigin }: SettingsPluginsProps = {}) {
   }, [overrides, onlyOrigin])
   const counts = useMemo(() => countPlugins(cards), [cards])
   const visible = useMemo(() => filterPluginCards(cards, { status, query }), [cards, status, query])
-  const sections = useMemo(() => groupPluginCards(visible), [visible])
+  const sections = useMemo(() => onlyOrigin === 'core'
+    ? groupCorePluginCards(visible).map((group) => ({
+      meta: { id: group.id, label: group.label, description: '', emptyHint: '没有匹配的插件' }, cards: group.cards,
+    }))
+    : groupPluginCards(visible).filter((section) => !onlyOrigin || section.meta.id === onlyOrigin),
+  [visible, onlyOrigin])
   const hasFilter = status !== 'all' || query.trim().length > 0
 
   // 指定来源时不做整体空态 —— 交给分组渲染走 emptyHint，
@@ -132,7 +138,7 @@ export function SettingsPlugins({ onlyOrigin }: SettingsPluginsProps = {}) {
       </div>
 
       {/* 分组列表 / 空态 */}
-      {visible.length === 0 ? (
+      {visible.length === 0 && hasFilter ? (
         <div className="rounded-lg border border-dashed border-border-subtle px-4 py-6 text-center text-sm text-text-tertiary">
           {hasFilter ? '没有匹配的插件' : '没有可用的插件'}
         </div>
@@ -158,7 +164,7 @@ export function SettingsPlugins({ onlyOrigin }: SettingsPluginsProps = {}) {
                 <PluginRow
                   key={plugin.id}
                   plugin={plugin}
-                  onChange={(enabled) => { void setPluginEnabled(plugin.id, enabled) }}
+                  onChange={(enabled) => setPluginEnabled(plugin.id, enabled)}
                 />
               ))
             )}
@@ -171,11 +177,27 @@ export function SettingsPlugins({ onlyOrigin }: SettingsPluginsProps = {}) {
 
 interface PluginRowProps {
   plugin: PluginCard
-  onChange: (enabled: boolean) => void
+  onChange: (enabled: boolean) => Promise<void>
 }
 
 /** 单个插件行：名称 / 版本 / 默认标记 / 说明 / 表 / 计数 + 右侧开关。 */
 function PluginRow({ plugin, onChange }: PluginRowProps) {
+  const [busy, setBusy] = useState(false)
+  const [feedback, setFeedback] = useState('')
+  const [error, setError] = useState('')
+  const toggle = async (enabled: boolean) => {
+    setBusy(true)
+    setFeedback('')
+    setError('')
+    try {
+      await onChange(enabled)
+      setFeedback('已保存，入口与路由即时更新，无需重启。')
+    } catch (cause) {
+      setError(`保存失败：${cause instanceof Error ? cause.message : String(cause)}`)
+    } finally {
+      setBusy(false)
+    }
+  }
   const meta = [
     plugin.routeCount > 0 ? `${plugin.routeCount} 个页面` : null,
     plugin.navCount > 0 ? `${plugin.navCount} 个入口` : null,
@@ -202,6 +224,11 @@ function PluginRow({ plugin, onChange }: PluginRowProps) {
       description={
         <>
           <p>{plugin.description}</p>
+          {plugin.enabled && plugin.blockedBy && (
+            <p className="mt-1 text-xs text-text-secondary">需先启用「{plugin.blockedBy}」，此视角才会显示。</p>
+          )}
+          {feedback && <p role="status" className="mt-1 text-xs">{feedback}</p>}
+          {error && <p role="alert" className="mt-1 text-xs text-color-text-danger">{error}</p>}
           {plugin.tables.length > 0 && (
             <p className="mt-1 font-mono text-xs text-text-tertiary">
               表：{plugin.tables.join(', ')}
@@ -213,7 +240,8 @@ function PluginRow({ plugin, onChange }: PluginRowProps) {
     >
       <SettingsToggle
         checked={plugin.enabled}
-        onChange={onChange}
+        disabled={busy}
+        onChange={(enabled) => void toggle(enabled)}
         label={`${plugin.name} ${plugin.enabled ? '已启用' : '已停用'}`}
       />
     </SettingsRow>

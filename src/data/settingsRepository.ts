@@ -11,6 +11,11 @@ export class SettingsRepository {
     this.adapter = adapter
   }
 
+  /** Cross-window broadcasts must invalidate the desktop adapter's memory index first. */
+  async refresh(): Promise<void> {
+    await this.adapter.settings.refresh?.()
+  }
+
   // Returns DEFAULT_SETTINGS if the record does not exist yet.
   async get(): Promise<AppSettings> {
     const settings = await this.adapter.settings.get('default')

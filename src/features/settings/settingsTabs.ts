@@ -23,6 +23,7 @@ export type SettingsTabIcon =
   | 'palette'
   | 'layout'
   | 'folder'
+  | 'tags'
   | 'keyboard'
   | 'blocks'
   | 'package'
@@ -92,6 +93,16 @@ export const SETTINGS_TABS: readonly TabDef[] = [
     keywords: ['导入', '导出', '备份', '存储', 'JSON', 'CSV', 'ICS'],
   },
   {
+    key: 'categories',
+    labelZh: '分类',
+    labelEn: 'Categories',
+    descZh: '每周预算与自动归类',
+    descEn: 'Weekly budgets & auto-classification',
+    group: 'options',
+    icon: 'tags',
+    keywords: ['分类', '预算', '关键词', '自动分类', 'category', 'budget', 'keyword'],
+  },
+  {
     key: 'shortcuts',
     labelZh: '快捷键',
     labelEn: 'Hotkeys',
@@ -109,7 +120,7 @@ export const SETTINGS_TABS: readonly TabDef[] = [
     descEn: 'Built-in modules',
     group: 'core',
     icon: 'blocks',
-    keywords: ['插件', '分类', '复盘', '规划', '统计'],
+    keywords: ['插件', '复盘', '规划', '统计'],
   },
   {
     key: 'third-party',

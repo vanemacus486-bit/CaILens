@@ -1,15 +1,12 @@
 import { useAppSettingsStore } from '@/stores/settingsStore'
 import { SettingsPlugins } from './SettingsPlugins'
-import { SettingsCategories } from './SettingsCategories'
 import { SettingsHeader } from './ui'
 
 /**
- * 「核心插件」页：随应用编译的内置模块开关 + 内置业务配置。
+ * 「核心插件」页：随应用编译的内置模块开关。
  *
- * 两层内容，顺序不能反：
- * 1. **插件开关** —— 可关闭的模块（review / plan / stats 等），关掉只隐藏入口与路由。
- * 2. **内置配置** —— 分类分配。它不是插件（不可关闭），但它是「核心」这一层
- *    唯一的业务配置项，所以收在这一页里，不再单占一个侧栏项。
+ * 分类不是插件，也不属于「核心」这一层，已独立成「分类」页
+ * （排在「文件」之后）。这里只留插件开关。
  */
 export function SettingsCorePlugins() {
   const language = useAppSettingsStore((s) => s.settings.language)
@@ -19,12 +16,10 @@ export function SettingsCorePlugins() {
     <div className="flex flex-col gap-7">
       <SettingsHeader
         title={tl('核心插件', 'Core plugins')}
-        description={tl('内置模块的开关与配置', 'Built-in module toggles & configuration')}
+        description={tl('内置模块的开关', 'Built-in module toggles')}
       />
 
       <SettingsPlugins onlyOrigin="core" />
-
-      <SettingsCategories />
     </div>
   )
 }

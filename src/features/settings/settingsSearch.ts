@@ -36,6 +36,9 @@ const STATIC_ITEMS: readonly StaticItem[] = [
   { tab: 'about', anchor: 'about-help', labelZh: '获取帮助', labelEn: 'Get help', keywords: ['帮助', '支持', '赞助', 'help', 'support'] },
   { tab: 'about', anchor: 'about-privacy', labelZh: '隐私政策', labelEn: 'Privacy policy', keywords: ['隐私', 'privacy'] },
 
+  { tab: 'about', anchor: 'about-cli', labelZh: '开启命令行', labelEn: 'Enable command line', keywords: ['高级', '终端', '命令行', 'cli', 'terminal', 'command line'] },
+  { tab: 'about', anchor: 'about-hardware-acceleration', labelZh: '硬件加速', labelEn: 'Hardware acceleration', keywords: ['高级', '显卡', 'GPU', 'hardware', 'acceleration'] },
+
   // ── 外观 ──
   { tab: 'appearance', anchor: 'appearance-theme', labelZh: '主题模式', keywords: ['主题', '深色', '浅色', '跟随系统', 'theme', 'dark', 'light'] },
   { tab: 'appearance', anchor: 'appearance-font-size', labelZh: '字号', labelEn: 'Font size', keywords: ['字号', '大小', 'font', 'size'] },
@@ -53,12 +56,15 @@ const STATIC_ITEMS: readonly StaticItem[] = [
   { tab: 'file', anchor: 'file-import-json', labelZh: 'JSON 数据导入', labelEn: 'Import JSON data', keywords: ['导入', '恢复', '备份', 'json', 'import'] },
   { tab: 'file', anchor: 'file-export', labelZh: '导出数据', labelEn: 'Export data', keywords: ['导出', 'json', 'csv', 'ics', 'export', '备份'] },
 
+  // ── 分类 ──
+  { tab: 'categories', anchor: 'categories-budget', labelZh: '分类与预算', labelEn: 'Categories & budgets', keywords: ['分类', '预算', '关键词', '预设', '颜色', '新增分类', 'category', 'budget', 'preset', 'color'] },
+  { tab: 'categories', anchor: 'categories-typed', labelZh: '按类型记录', labelEn: 'Typed records', keywords: ['饮食', '卫生', '睡眠', '类型', 'meal', 'hygiene', 'sleep'] },
+
   // ── 快捷键 ──
   { tab: 'shortcuts', anchor: 'shortcuts-reset', labelZh: '重置全部快捷键', labelEn: 'Reset all hotkeys', keywords: ['快捷键', '重置', 'reset', 'shortcut'] },
 
   // ── 插件 ──
   { tab: 'core-plugins', anchor: 'core-plugins-list', labelZh: '核心插件开关', labelEn: 'Core plugin toggles', keywords: ['插件', '启用', '停用', 'plugin'] },
-  { tab: 'core-plugins', anchor: 'core-plugins-categories', labelZh: '分类与预算', labelEn: 'Categories & budgets', keywords: ['分类', '预算', '关键词', 'category', 'budget'] },
   { tab: 'third-party', anchor: 'third-party-list', labelZh: '第三方插件', labelEn: 'Third-party plugins', keywords: ['插件', '第三方', 'plugin'] },
 ]
 
@@ -74,7 +80,7 @@ function normalizeItem(item: StaticItem): SettingsSearchItem {
 
 export interface SettingsSearchSources {
   plugins?: readonly PluginDefinition[]
-  categories?: readonly Pick<Category, 'id' | 'name'>[]
+  categories?: readonly Pick<Category, 'id' | 'name' | 'deletedAt'>[]
 }
 
 /**
@@ -110,8 +116,9 @@ export function buildSettingsSearchIndex({
   }
 
   for (const category of categories) {
+    if (category.deletedAt) continue
     items.push({
-      tab: 'core-plugins',
+      tab: 'categories',
       anchor: `category-${category.id}`,
       labelZh: category.name,
       labelEn: category.name,

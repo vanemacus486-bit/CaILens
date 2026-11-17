@@ -16,7 +16,6 @@ import {
   writeTextFile,
   deleteFile as tauriDeleteFile,
   createDirAll,
-  getNextSequence,
   watchDir,
   stopWatching as stopTauriWatching,
   onFsChange,
@@ -113,8 +112,11 @@ class EventsFsTable implements StorageTable<CalendarEvent> {
   }
 
   async put(event: CalendarEvent): Promise<void> {
-    await this.writeOne(event)
-    this.rebuildStartTimeIndex()
+    try {
+      await this.writeOne(event)
+    } finally {
+      this.rebuildStartTimeIndex()
+    }
   }
 
   /**
@@ -125,23 +127,38 @@ class EventsFsTable implements StorageTable<CalendarEvent> {
    */
   private async writeOne(event: CalendarEvent): Promise<void> {
     const existing = this.index.events.get(event.id)
-    if (existing && existing.filePath) {
-      // Update existing file
-      const content = JSON.stringify({ schemaVersion: CURRENT_SCHEMA_VERSION, type: 'event', data: event }, null, 2)
-      await writeTextFile(existing.filePath, content)
-      this.index.events.set(event.id, { event, filePath: existing.filePath })
-    } else {
-      // Create new file
-      const { year, month, day } = getEventDateParts(event.startTime)
-      const dir = joinPath(this.rootPath, 'events', year, month)
-      const prefix = `${year}-${month}-${day}-`
-      const seq = await getNextSequence(dir, prefix)
-      const fileName = `${prefix}${String(seq).padStart(3, '0')}.json`
-      const filePath = joinPath(dir, fileName)
-      await createDirAll(dir)
-      const content = JSON.stringify({ schemaVersion: CURRENT_SCHEMA_VERSION, type: 'event', data: event }, null, 2)
+    const { year, month, day } = getEventDateParts(event.startTime)
+    const dir = joinPath(this.rootPath, 'events', year, month)
+    // Keep the allocated path even when the write succeeds before rejecting.
+    // Independent writers use UUID names; event IDs never become file paths.
+    const filePath = existing?.filePath || joinPath(dir, `${year}-${month}-${day}-${crypto.randomUUID()}.json`)
+    const content = JSON.stringify({ schemaVersion: CURRENT_SCHEMA_VERSION, type: 'event', data: event }, null, 2)
+    if (!existing?.filePath) await createDirAll(dir)
+    this.index.events.set(event.id, { event, filePath })
+    try {
       await writeTextFile(filePath, content)
-      this.index.events.set(event.id, { event, filePath })
+    } catch (error) {
+      try {
+        const entries = await readDirWithContent(filePath.slice(0, filePath.lastIndexOf('/')))
+        const persisted = entries.find((entry) => joinPath(entry.path) === filePath)
+        if (persisted) {
+          const parsed = JSON.parse(persisted.content)
+          if (parsed.type !== 'event' || parsed.data?.id !== event.id) {
+            throw new Error(`Unexpected event file: ${filePath}`, { cause: error })
+          }
+          this.index.events.set(event.id, { event: parsed.data, filePath })
+        } else {
+          this.index.events.delete(event.id)
+        }
+      } catch (verificationError) {
+        // Retain the path for compensation; the caller must treat state as uncertain.
+        this.rebuildStartTimeIndex()
+        throw new Error(`Event write failed; disk state could not be verified for ${event.id}: ${String(error)}`, {
+          cause: verificationError,
+        })
+      }
+      this.rebuildStartTimeIndex()
+      throw error
     }
   }
 
@@ -155,7 +172,31 @@ class EventsFsTable implements StorageTable<CalendarEvent> {
   async delete(id: string): Promise<void> {
     const existing = this.index.events.get(id)
     if (existing) {
-      try { await tauriDeleteFile(existing.filePath) } catch { /* ignore if already deleted */ }
+      try {
+        await tauriDeleteFile(existing.filePath)
+      } catch (error) {
+        // Only a successful scan confirming absence permits an ignored rejection.
+        // Read errors and permissions errors are not evidence of absence.
+        let remains: boolean
+        try {
+          const entries = await readDirWithContent(existing.filePath.slice(0, existing.filePath.lastIndexOf('/')))
+          const persisted = entries.find((entry) => joinPath(entry.path) === existing.filePath)
+          remains = persisted !== undefined
+          if (persisted) {
+            const parsed = JSON.parse(persisted.content)
+            if (parsed.type !== 'event' || parsed.data?.id !== id) {
+              throw new Error(`Unexpected event file: ${existing.filePath}`)
+            }
+            this.index.events.set(id, { event: parsed.data, filePath: existing.filePath })
+            this.rebuildStartTimeIndex()
+          }
+        } catch (verificationError) {
+          throw new Error(`Event deletion failed for ${id}; file may remain on disk`, {
+            cause: new AggregateError([error, verificationError]),
+          })
+        }
+        if (remains) throw error
+      }
       this.index.events.delete(id)
       this.rebuildStartTimeIndex()
     }
@@ -281,6 +322,14 @@ class CategoriesFsTable implements StorageTable<Category> {
     if (!this.loaded) throw new Error('Categories not loaded. Call initialize() first.')
   }
 
+  async refresh(): Promise<void> {
+    const parsed: { type?: string; data?: Category[] } = JSON.parse(await readTextFile(this.filePath))
+    if (parsed.type !== 'categories' || !Array.isArray(parsed.data)) throw new Error('Invalid categories.json')
+    this.index.categories.clear()
+    for (const category of parsed.data) this.index.categories.set(category.id, category)
+    this.loaded = true
+  }
+
   async get(id: string): Promise<Category | undefined> {
     this.ensureLoaded()
     return this.index.categories.get(id as CategoryId)
@@ -374,6 +423,15 @@ class SettingsFsTable implements StorageTable<AppSettings> {
     this.filePath = joinPath(rootPath, 'settings.json')
   }
 
+  async refresh(): Promise<void> {
+    const parsed: { type?: string; data?: AppSettings } = JSON.parse(await readTextFile(this.filePath))
+    if (parsed.type !== 'settings' || parsed.data?.id !== 'default') {
+      throw new Error('Invalid settings.json')
+    }
+    this.index.settings = parsed.data
+    this.loaded = true
+  }
+
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   async get(_id: string): Promise<AppSettings | undefined> {
     if (!this.loaded) return undefined
@@ -386,9 +444,9 @@ class SettingsFsTable implements StorageTable<AppSettings> {
   }
 
   async put(item: AppSettings): Promise<void> {
-    this.index.settings = item
     const content = JSON.stringify({ schemaVersion: CURRENT_SCHEMA_VERSION, type: 'settings', data: item }, null, 2)
     await writeTextFile(this.filePath, content)
+    this.index.settings = item
     this.loaded = true
   }
 

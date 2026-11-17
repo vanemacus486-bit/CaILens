@@ -34,6 +34,8 @@ export interface QueryOptions<T> {
 }
 
 export interface StorageTable<T extends { id: string }> {
+  /** Refresh a cached singleton after another window writes it. */
+  refresh?(): Promise<void>
   get(id: string): Promise<T | undefined>
   getAll(): Promise<T[]>
   put(item: T): Promise<void>

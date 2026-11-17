@@ -4,7 +4,7 @@ import { Moon, Utensils } from 'lucide-react'
 
 import type { PositionedEvent } from '@/domain/layout'
 import type { CalendarEvent, EventColor } from '@/domain/event'
-import { EVENT_COLORS } from '@/domain/event'
+import { useCategoryStore } from '@/stores/categoryStore'
 import { MAX_OVERLAP_COLUMNS } from '@/features/week-view/constants'
 import { useEventDrag, type DragState } from '@/features/week-view/hooks/useEventDrag'
 import { useDragToResize } from '@/features/week-view/hooks/useDragToResize'
@@ -28,22 +28,8 @@ const MIN_BLOCK_PX = 22
 
 // ── Category color mapping (EventColor → tokens) ───────────
 
-const CAT_FILL: Record<EventColor, string> = {
-  accent: 'var(--cat-major)',
-  sage:   'var(--cat-minor)',
-  sand:   'var(--cat-chore)',
-  sky:    'var(--cat-growth)',
-  rose:   'var(--cat-leisure)',
-  stone:  'var(--cat-sleep)',
-}
-
-const CAT_BG: Record<EventColor, string> = {
-  accent: 'var(--cat-major-bg)',
-  sage:   'var(--cat-minor-bg)',
-  sand:   'var(--cat-chore-bg)',
-  sky:    'var(--cat-growth-bg)',
-  rose:   'var(--cat-leisure-bg)',
-  stone:  'var(--cat-sleep-bg)',
+const LEGACY_CATEGORY_TOKENS: Record<string, string> = {
+  accent: 'major', sage: 'minor', sand: 'chore', sky: 'growth', rose: 'leisure', stone: 'sleep',
 }
 
 // ── EventBlock Props ──────────────────────────────────────
@@ -80,6 +66,7 @@ export const EventBlock = React.memo(function EventBlock({
   isCardOpen = false, highlightedEventId, densityMode = 'progressing',
   onTypedEdit,
 }: EventBlockProps) {
+  const categories = useCategoryStore((s) => s.categories)
   const { event, rowStart, rowEnd, columnIndex, totalColumns, startsBeforeDay, endsAfterDay } = positioned
   const { gridColumnStart, gridColumnEnd } = colSpan(columnIndex, totalColumns)
 
@@ -148,8 +135,10 @@ export const EventBlock = React.memo(function EventBlock({
     : !endsAfterDay ? 'rounded-b-md'
     : ''
 
-  const catFill = CAT_FILL[event.color]
-  const catBg   = CAT_BG[event.color]
+  const category = categories.find((c) => c.id === event.color)
+  const legacyToken = (!category || category.color === category.id) ? LEGACY_CATEGORY_TOKENS[event.color] : undefined
+  const catFill = legacyToken ? `var(--cat-${legacyToken})` : `var(--event-${event.color}-fill)`
+  const catBg = legacyToken ? `var(--cat-${legacyToken}-bg)` : `var(--event-${event.color}-bg)`
 
   // Adaptive content visibility by measured block height
   const dense = densityMode === 'dense'
@@ -359,7 +348,7 @@ export const EventBlock = React.memo(function EventBlock({
 
       <ContextMenuContent>
         <div className="flex items-center gap-1.5 px-2.5 py-2">
-          {EVENT_COLORS.map((c) => (
+          {categories.filter((cat) => !cat.deletedAt).map(({ id: c }) => (
             <button
               key={c}
               aria-label={c}
@@ -371,7 +360,7 @@ export const EventBlock = React.memo(function EventBlock({
                   ? 'ring-2 ring-[var(--ink)] ring-offset-1 ring-offset-[var(--surface)] scale-110'
                   : '',
               )}
-              style={{ backgroundColor: CAT_FILL[c] }}
+              style={{ backgroundColor: `var(--event-${c}-fill)` }}
             />
           ))}
         </div>

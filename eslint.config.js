@@ -21,6 +21,16 @@ export default defineConfig([
     // 命名里带点，`**/*.{ts,tsx}` 仍然会匹配到，必须显式忽略。
     '.dsh-backup-*/**',
     '.dsh-probe*',
+    'backup/',
+    'backups/',
+    '.backup/',
+    '.backup-nav/',
+    '.tmp/',
+    'src.backup-*/',
+    '.dsh-backup-*/',
+    'design-preview/',
+    'mockups/',
+    'prototype/',
   ]),
   {
     files: ['bin/**/*.js'],

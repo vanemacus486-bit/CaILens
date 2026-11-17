@@ -1,27 +1,23 @@
-# CaILens — Agent 索引
+# CaILens — 开发入口
 
-本地优先的时间统计工具，灵感来自柳比歇夫 56 年实践。记录、分类、可视化时间去向——没有账号、没有服务器、没有数据上报。
+本地优先的时间记录工具，维护 Windows 桌面与 Web。本文只保留开发边界、事实源和必须执行的错题记录流程；详细踩坑查询错题本，不重复展开。
 
-> **本文档只写「不读源码就会犯错的约束」和「踩过的坑」。**
-> 文件清单、表结构、路由表、快捷键表、测试计数、版本号一律**不写在这里**——它们每天都在变，
-> 抄进文档就会变成第二个谎言源。需要时直接查源码，下面每节都给了准确路径。
+## 错题查询与记录（必须执行）
 
-## 事实源在哪
+开工前、遇到失败或准备交付时，先查 [AI 错题查询路由表](docs/错题路由表.md)，按症状或任务定位编号，再读 [错题本](docs/错题本.md) 对应条目、来源章节与当前实现。结果不确定先读回，禁止盲目重试。不要把历史已修复问题当当前 bug，也不要把项目记录都说成自己亲历的错误。
 
-| 想知道什么 | 查这里 |
-|---|---|
-| 依赖版本、技术栈、全部 npm scripts | `package.json` |
-| 路由与懒加载边界 | `src/App.tsx`（注意 `isNativeMobile()` 分支，移动端是**另一套路由**） |
-| 快捷键与冲突检测 | `src/domain/shortcuts.ts` 的 `SHORTCUT_REGISTRY` |
-| IndexedDB 表结构与迁移链 | `src/data/db.ts`（`version(N).stores()` / `.upgrade()`） |
-| 视觉风格与色彩 token | `src/styles/tokens.css`（`[data-style]` 覆盖块）+ `src/index.css` |
-| 事件分类色 | `src/domain/event.ts` 的 `EVENT_COLORS` / `src/domain/category.ts` |
-| 插件契约与内置清单 | `src/plugins/types.ts` / `src/plugins/index.ts` |
-| 桌面端版本号 | `src-tauri/tauri.conf.json`（`version` 字段引用 `../package.json`，**单一真源**） |
+**以后开发、排障或交付中出现实际错误，必须在本次任务结束前完成“查错 → 处理 → 验证 → 记错 → 更新路由 → 验证可检索”的闭环；不能只修代码或只在聊天里道歉。**
 
 技术栈（版本见 `package.json`）：React + Vite + TypeScript(strict) + Zustand + Dexie + react-router-dom(HashRouter) + Vitest + lucide-react；桌面 Tauri v2，Android 为 WebView 外壳（`android/`，不走 Capacitor / Gradle）。
 
-## Commands
+1. **先查已有教训**：保留实际症状、错误信息、命令与必要环境，按路由定位已有编号并核对当前实现，不能仅凭相似现象认定根因。
+2. **处理并验证**：记录错误行为、影响、已确认根因、无效尝试、最终处理步骤、验证方法与实际结果。未解决或未验证也必须记录，明确标注状态、已排除原因和下一步，不得编造解决方案或宣称通过。
+3. **必须更新错题本**：使用路由表中的案例模板，注明日期和可核对出处。同类错误补充到已有编号的案例中；新类型分配未使用编号。反复犯同一错误时追加复发条件和预防检查，不复制成多条，不覆盖历史事实。
+4. **必须同步修改错题路由表**：新增或完善“用户说法 / 报错关键词 / 涉及任务 → 错题编号 → 下一步检查或解决入口”；新编号同步更新分类覆盖。即使复用旧编号，也要把本次新增的检索线索或验证入口补进对应路由，不只更新日期或计数。详细解决步骤保存在错题本，路由指向它，避免维护两份答案。
+5. **确认下次查得到、照着能验证**：用本次真实症状或报错关键词重新检索路由，确认能找到正确编号，再定位到错题本中的原因、处理步骤和验证方法；检查编号唯一、引用有效、来源可核对。只写“已修复”“注意避免”不算合格记录。
+6. **交付时说明闭环结果**：简要指出补充的编号、两份文档的更新和实际验证结论；仍有问题时明确剩余项。
+
+记录不得包含真实凭据、未经证实的责任归属或虚构经历。用户明确要求只读或禁止修改文档时，遵守该边界，在回复中提供待补记录和路由内容并说明未落盘；除此之外，上述记录和路由更新是处理错误的必做步骤，无需等用户再次提醒。
 
 ```bash
 npm run dev          # Vite dev server (:5173)
@@ -35,147 +31,37 @@ npm run tauri:build  # ★重打桌面 .exe → release/CaILens.exe
 npm run android:build# 出 dist + 打 APK（aapt/javac/d8/apksigner，无 Gradle）
 ```
 
-**提交前自检：** `npm run lint; npm run test; npm run build`（PowerShell 用 `;` 顺序执行，**别写 `&&`** — PS 5.1 会报"`&&` 不是有效语句分隔符"，三条全跑不了。详见下方 Build 节）
+## 事实源与常用文档
 
-## Build（构建 / 排查）
+| 要查什么 | 入口 |
+| --- | --- |
+| 项目介绍与本地运行 | [README.md](README.md)、[README.en.md](README.en.md) |
+| 命令、依赖和发行版本 | `package.json`；桌面配置见 `src-tauri/tauri.conf.json` |
+| 路由与启动 | `src/App.tsx`、`src/main.tsx` |
+| 快捷键 | `src/domain/shortcuts.ts` 的 `SHORTCUT_REGISTRY` |
+| 数据表与迁移 | `src/data/db.ts` |
+| 设计变量与分类 | `src/styles/tokens.css`、`src/index.css`、`src/domain/event.ts`、`src/domain/category.ts` |
+| 插件契约与注册 | `src/plugins/types.ts`、`src/plugins/registry.ts`、`src/plugins/index.ts` |
+| CLI 操作与写入约定 | [docs/cli.md](docs/cli.md) |
+| 发版、签名与自动更新 | [RELEASE.md](RELEASE.md) |
+| 历史版本、隐私 | [CHANGELOG.md](CHANGELOG.md)、[PRIVACY.md](PRIVACY.md) |
 
-> **‼️ 默认含义：用户说"构建 / 重新构建 / 打包 / 出包 / 出新版本"，在本项目几乎总是指 `npm run tauri:build`（重打桌面 .exe）。**
-> 用户是**双击桌面程序**用的，ta 要的是更新后的 `release/CaILens.exe`，不是网页包。
-> `npm run build` 只生成 `dist/`（网页），用户**根本看不到**——单独跑它来"完成构建任务"**几乎总是错的**：跑完桌面程序纹丝不动，又会被当成"构建失败"。
+## 开发边界
 
-> **本机环境：Windows + PowerShell 5.1。** 多数"让 AI 构建却失败"并不是代码错，而是**命令写成了 bash 语法**或**误读了输出**。动手前先读本节。
+- 修改前读取实际文件与工作区状态，只改任务相关内容，不覆盖他人改动；新增文件先检查目标目录。实际 shell 决定命令语法，不照搬旧机器配置。
+- `domain/` 仅放纯类型与纯函数，无 React、数据库或浏览器副作用；持久化集中在 `data/`，组件经 store 访问 Repository，底层不得反向依赖 UI。
+- 时间存 UTC 毫秒；默认预设为六类；分类 ID 稳定且与显示颜色分离，颜色支持预定义 key 与六位 hex；分类增删与预设切换必须保留历史引用，饮食卫生与睡眠依赖的 sand/stone 不删除；迁移版本单调增加。删除用 `deletedAt` 软删除，普通查询过滤删除项，恢复保留原 ID。
+- 插件随应用编译，通过契约与 registry 接入；主体不访问插件内部、不按插件 id 硬编码业务，插件不反向依赖主体业务 UI。表统一在 `data/db.ts` 声明，`tables` 仅声明归属。
+- 关闭插件隐藏入口和路由、保留数据；开关遵循用户覆盖值与默认值。区分主域与子视图，导航按启用状态生成，公共数据由宿主页统一加载。
+- 使用函数组件与 hooks，不新增 `any`、`as unknown as`、`@ts-ignore`。错误必须可见，store 的 error 要有消费者；不静默吞异常，失败时复位 loading/saving，保存防重入，删除可撤销或确认。
+- Tauri 命令使用异步入口，阻塞 I/O 放现有阻塞任务，不能只加 async 关键字。
+- 沿用当前 graphite 风格和语义 token，验证浅/深色；不在 `index.html` 加覆盖全局的非分层选择器。不随意增加视觉风格、日历库、依赖、抽象或名言装饰。
+- domain 纯函数测试覆盖边界；IndexedDB 测试使用 `fake-indexeddb`，Repository 使用可注入的测试时钟和 ID。异步失败、跨日、恢复与并发等检查按变更范围选择。
 
-**只想确认有没有类型错 → 跑 `npx tsc -b`**，它静默＝通过，省 token。怀疑增量缓存脏了用 `npx tsc -b --force`。
+## 构建与交付
 
-- 完整构建 `npm run build` 的**成败只看最后两三行**：`✓ built in X` ＝成功；中途有 `error TSxxxx` 块＝失败。中间几百行 `dist/assets/noto-serif-sc-*.woff2` 是正常字体产物，**不是错误**。
-- 要退出码：`npm run build; "EXIT=$LASTEXITCODE"`（`0`＝成功）。
-
-**下面这些不是构建失败，别当成错去"修"：**
-
-| 看到的输出 | 真相 |
-|---|---|
-| `(!) Some chunks are larger than 500 kB` | vite 体积**警告**，构建已成功 |
-| `npm warn Unknown user config "electron_mirror"` | npm 配置提示，与构建无关 |
-| `head/grep/tail … 无法将…识别为 cmdlet` | 你在 PowerShell 用了 **bash 命令** |
-| `标记"&&"不是此版本中的有效语句分隔符` | PS 5.1 不支持 `&&`，见下表 |
-
-**bash → PowerShell 对照（AI 最常踩的坑）：**
-
-| 别用（bash 写法） | 用这个 |
-|---|---|
-| `npm run build 2>&1 \| head -40` | `npm run build`（直接跑，读尾部结论） |
-| `… \| tail -20` | `… \| Select-Object -Last 20` |
-| `… \| grep error` | `… \| Select-String error` |
-| `npm run lint && npm run test` | `npm run lint; if ($?) { npm run test }` |
-| `echo $?` | `$LASTEXITCODE` |
-
-> `npm run build` 内部的 `tsc -b && vite build` 跑在 **cmd.exe** 里，那里的 `&&` 合法；但**在 PowerShell 终端直接敲 `tsc -b && vite build` 会报错**。始终走 `npm run build`。
-
-**⚠️ 三种"构建"别搞混（"改了代码却没变化"的头号原因）：**
-
-| 目的 | 命令 | 改代码后的表现 |
-|---|---|---|
-| 开发时看效果（最常用） | `npm run dev` | **自动热更新**，秒见 |
-| 桌面 App 一边开发一边看 | `npm run tauri:dev` | 桌面窗口 + 热更新 |
-| 出网页发布包 | `npm run build` → `dist/` | 只更新 `dist/`，**不碰已打开的 App** |
-| 出桌面 .exe | `npm run tauri:build` → `release/CaILens.exe` | 重新打包（含 Rust 编译，慢几分钟） |
-
-> **`release/CaILens.exe` 是冻结快照**：内嵌上次 `tauri:build` 那一刻的 `dist/`。之后改源码、单独跑 `npm run build`，都**不会**让它变。
-> 要更新它：**先关掉正在运行的 App**（否则覆盖会因文件占用失败），再 `tauri:build`。频繁迭代别每次重打，用 `tauri:dev` 验证，定稿再出包。
-
-**打包桌面 .exe（实测步骤）：**
-
-1. **先关掉正在运行的 CaILens** —— 最容易翻车的一步。`Get-Process CaILens`（无输出＝没运行）；强制关：`Stop-Process -Name CaILens -Force -ErrorAction SilentlyContinue`。
-2. `npm run tauri:build`。依次：前端→`dist/` → **编译 Rust release（最慢，约 3 分钟）** → makensis 打安装包 → `copy-release.mjs` 复制到 `release/`。
-3. **输出末尾出现这几行＝成功：** `Finished \`release\` profile [optimized]` / `Built application at: ...\target\release\CaILens.exe` / `Finished 1 bundle at: ...\nsis\CaILens_<版本>_x64-setup.exe` / `Done — N file(s) copied to release/`。
-4. **产物在 `release/`**：绿色版 exe（须与 `WebView2Loader.dll` 同目录）＋ NSIS 安装包。
-5. **验证**：`release/CaILens.exe` 的修改时间必须是「刚刚」；时间没更新＝没打包成功。
-
-打包时这些是**正常提示**：`Warn ... identifier ... ends with .app`（macOS 提示，Windows 无关）、chunk 体积警告、`electron_mirror` 警告。
-
-## Architecture
-
-```
-use-cases/  →  domain/  →  data/  →  stores/  →  features/ + components/ + pages/
-(orchestration) (pure logic) (Repo+Dexie) (Zustand) (UI)
-```
-
-**单向依赖，严禁反向。** 各层职责：
-
-| 层 | 该放什么 | 硬约束 |
-|---|---|---|
-| `domain/` | 纯类型 + 纯函数（统计、布局、时间、分类规则） | **零副作用**：无 React、无 Dexie、无浏览器 API |
-| `data/` | Repository + Dexie + 适配器（IndexedDB / FileSystem / Tauri FS） | **唯一**碰持久化的地方。Repo 注入 `Clock` + `IdGenerator` 便于测试 |
-| `stores/` | Zustand 切片，包装 Repository | 组件只通过 store 访问数据，**不直接调 Repository** |
-| `features/` | 按业务场景组织的模块 | 可依赖 domain/data/stores，不得被 domain/data 反向依赖 |
-| `components/` | 可复用 UI 原语（`ui/` `calendar/` `nav/` `stats/`） | 无业务逻辑，只接 props |
-| `pages/` | 路由级页面，编排 store + 渲染 | — |
-| `plugins/` | 可选模块，见下方 Plugins 节 | 主体不得 import 插件内部实现 |
-
-新增文件前先 `ls` 目标目录——目录里真实有什么，以文件系统为准。
-
-## Plugins（主体 + 插件架构）
-
-约束来自实际技术边界，不是偏好：
-
-1. **代码同 bundle，不做运行时动态加载** —— Tauri CSP 与 Capacitor WebView 都会拦远程加载，且没有 Node 侧执行环境。插件靠 `src/plugins/<id>/` 目录隔离 + 设置开关控制注册。
-2. **Dexie 表结构必须一次性在 `data/db.ts` 声明** —— `version()` 全局单调，插件动态增删表会让版本号爆炸且无法回退。`PluginDefinition.tables` 只是**归属声明**，不参与建表。
-3. **插件不得反向依赖主体 UI** —— 插件可依赖 `domain/`、`stores/` 与 `components/ui/` 这类无业务原语，但不得 import 主体页面与业务组件。
-4. **主体不得知道插件内部** —— 两个方向都要守，缺一个就漏：
-   - **不 import**：主体只允许 import `@/plugins/types`、`registry`、`PluginRoutes`、`PluginSidebar`、`PluginTopBar`、`PluginNav`、`DomainViewNav`、`marketplace` 八个入口；`plugins/<id>/...` 内部路径一律禁止（`@/plugins/index` 只给 `main.tsx` 的 `installBuiltinPlugins()` 用）。import 是静态的——主体一旦 import 了插件内部，那个插件就再也关不掉了。
-   - **不硬编码**：不 import 也不等于安全。按插件 id、路径或内部概念分支同样是越界。**已踩过两次**：`AppHeader` 曾用 `isAction = isPluginDomain && !isStats` 反推「不是复盘就是规划」，还直接 import 规划插件的 `cycleActionFilter`；`MobileSearchPage` 曾写死 `domain.id === 'plan'`。正确做法是让插件在契约里声明语义（如 `headerStepKind: 'filter-cycle'`），主体只按语义分派。写主体代码前先自问：把这个插件关掉，这段代码还成立吗？
-
-开关语义：`settings.enabledPlugins[id] ?? plugin.defaultEnabled`（只记录用户显式开关过的，插件增删不残留垃圾条目）。关闭只隐藏入口与路由，**不删数据**。
-
-**来源分组（核心 / 第三方）**：`PluginDefinition.origin`（缺省 `core`）+ `plugins/marketplace.ts` 的 `PLUGIN_GROUPS` 与 `groupPluginCards()`。设置页按组渲染，且**恒定输出所有组**（含空组）——分组是「应用有哪些种类的插件」的结构声明，不是当前数据的投影，别写成「有卡片才显示组头」，否则第三方组会一直看起来像没做。当前没有运行时加载通道，第三方组必然是空的，用 `emptyHint` 说明；将来接外部插件只补 `origin` 与 `PLUGIN_GROUPS`，不动主体。
-
-5. **`domain` vs `domainViews`（一域多格）** —— 复盘域是两者并用的范例，动手前先分清：
-   - `domain`：**认领一整格主域**（域切换器一格、一个 Alt+N、一个路径前缀）。一个域只能有一个认领者。
-   - `domainViews`：**往别人的域里加一格子视图**（`?view=` 的取值），可被多个插件各自贡献。
-   - 复盘域 = `review`（只留 `domain` + `layout` + `/stats` 宿主页）+ 五个 `review-*` 插件各贡献一格。关掉 `review` 整个域消失；只关 `review-sleep` 则睡眠那格消失，其余照旧。
-   - 因此**域主插件不得声明 `topBar` / `sidebarPanel` 来写死子视图导航**——那会让已关闭的子视图仍留在导航里。导航由 registry 汇总 `domainViews` 生成（`DomainViewNav`）；只有域主插件要自定义导航时才提供 `topBar` / `sidebarPanel`。
-   - 子视图正文各自调自己的 store，但**数据拉取（`loadRange`）留在宿主页**，别让每格各拉一遍全量事件。
-
-## Design System
-
-**色彩：** 浅色 `--surface-base` 暖米色，深色近黑；暖中性色调。具体 hex 见 `src/index.css` 与 `src/styles/tokens.css`，**不要凭记忆写死颜色**。
-
-**6 种事件色 = 6 种分类 = 6 种 CategoryId**，各有 `bg/text/fill` 三个 CSS 变量。分类数量固定，不可增删。
-
-**视觉风格只有一套：`graphite`**（暖纸底）。`<html data-style="graphite">` 恒为唯一取值，定义在 `tokens.css` 末尾的 `[data-style]` 覆盖块。旧的 `nocturne` / `carbon` / `tide` / `indigo` 已移除，历史值经 `DEPRECATED_VISUAL_STYLES` 静默回退到 graphite。再引入第二套风格前先想清楚：每个组件都要重验一遍全部 token，成本是线性的。
-
-**状态色：** success / danger / info，变量名以 `tokens.css` 为准。
-
-**字体：** Inter (UI), Source Serif 4 (阅读), JetBrains Mono (时间数字), LXGW WenKai (可选), Noto Serif SC / Noto Sans SC (中文)。
-
-**视觉克制：** `rounded-lg`，不用纯黑边框，不用阴影做层次（用 surface/base/raised/sunken），过渡 200-400ms ease-out，饱和色彩克制。
-
-## Data Constraints
-
-- 所有时间存 **UTC 毫秒时间戳**，仅显示层转本地时区
-- 颜色用预定义字符串 key (`EventColor`)，不存 hex
-- **CategoryId = EventColor**，永远同值
-- 分类数量固定 6 个，不可增删
-- Schema 变更通过 `db.version(N).stores({...}).upgrade(...)` 迁移，版本号只增不减
-- 删除一律**软删除**（写 `deletedAt`），所有读取路径必须过滤 `!deletedAt`；撤销 = 清 `deletedAt`，保留原 id
-
-## Conventions
-
-- **函数组件 + hooks**，禁 `any` / `as unknown as` / `@ts-ignore`
-- **`domain/` 零副作用**：无 React、无 IndexedDB、无浏览器 API
-- **组件不直接调 Repository**：必须通过 store
-- **store 的错误要有人消费**：写 `error` 字段就必须在 `App.tsx` 的全局订阅里挂上，否则用户完全无感（此坑已踩过）
-- **危险操作必须有退路**：删除接撤销（`showUndoSnackbar` + `restoreEvent`），或至少二次确认
-- **不要静默吞异常**：`catch {}` 会把「加载失败」伪装成「数据为空」，用户会以为数据丢了
-- **Tauri 命令必须 `async fn`**：Tauri v2 非 async 命令跑在主线程，文件 I/O 会卡死事件循环 → 窗口"未响应"。`fs_commands.rs` 新增命令一律 async，阻塞 I/O 包进现有 `run_blocking()`
-- **`index.html` `<style>` 禁全局选择器**：Tailwind v4 用 `@layer`，非 layered 样式无条件优先
-- **新增 UI 必须定义 `:root` 和 `.dark` 两套变量**
-- **测试**：`domain/` 纯函数必须有测试；IndexedDB 测试用 `fake-indexeddb`；Repository 注入 fake Clock + IdGenerator
-- **不引入新 npm 依赖** 除非必要且已评估
-- **不引入日历库**（周视图自实现）
-- **不在视图中添加名言/引言**
-- **YAGNI**：不在 `domain/` 写过度抽象的代码
-
-## 文档维护
-
-改完代码后，如果动了 `package.json` 的 scripts、路由表、快捷键、表结构或视觉 token 的**结构**，回头看本文件是否有对应的**规则**需要更新。**不要**把新的文件清单/计数/版本号抄进来——那些交给 `grep`。
+- 开发使用 `npm run dev` 或 `npm run tauri:dev`；`npm run build` 只生成 Web 包，不能当作更新桌面 exe。
+- 用户要求桌面打包时使用 `npm run tauri:build`，先保存并关闭运行中的应用。保留 `prepare-cli.mjs` 的生产资源准备链；便携交付须含 exe、所需 DLL 和完整 `cli/` 目录。
+- 依据实际退出码、检查结果和本次文件核验完成状态，不凭警告、工具成功提示、旧时间戳或历史测试数推断成功。发版签名和更新验证按 RELEASE 文档执行。
+- 代码修改按任务执行 lint、相关测试和类型/构建检查；CLI 修改增加 `npm run test:cli`，桌面行为需验证对应原生场景。纯文档修改检查内容、引用与检索即可。
+- 不擅自提交、推送或发布。规则变化同步本文；错误机制与案例只维护在错题本，症状检索只维护在路由表，不复制动态清单和计数。

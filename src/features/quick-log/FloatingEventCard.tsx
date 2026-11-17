@@ -16,6 +16,10 @@ import type { SleepAnchorRole } from '@/domain/sleepSpan'
 import { useAppSettingsStore } from '@/stores/settingsStore'
 import type { AutocompleteSuggestion } from './AutocompleteDropdown'
 import { CardInput } from './CardInput'
+import type { WeeklyRepeatRule } from '@/domain/event'
+import { WeeklyRepeatFields } from './WeeklyRepeatFields'
+import { getWeeklyRepeatPreview } from './weeklyRepeatPreview'
+import { CancelRecurringEventsDialog } from '@/features/week-view/CancelRecurringEventsDialog'
 
 // ── Types ───────────────────────────────────────────────
 
@@ -59,14 +63,7 @@ const CATEGORY_BY_ALT_KEY: Record<string, CategoryId> = {
 }
 
 // 底部分类条的顺序与 Alt 数字键一一对应
-const CATEGORY_BARS: { id: CategoryId; altKey: string }[] = [
-  { id: 'accent', altKey: '1' },
-  { id: 'sage',   altKey: '2' },
-  { id: 'sand',   altKey: '3' },
-  { id: 'sky',    altKey: '4' },
-  { id: 'rose',   altKey: '5' },
-  { id: 'stone',  altKey: '6' },
-]
+
 
 function modeFromCategory(catId: CategoryId): CardMode {
   switch (catId) {
@@ -164,17 +161,22 @@ export function FloatingEventCard({
   const categories = useCategoryStore((s) => s.categories)
   const hygieneActivities = useAppSettingsStore((s) => s.settings.hygieneActivities) ?? DEFAULT_HYGIENE_ACTIVITIES
   const isEditing = !!editingEvent
+  const en = useAppSettingsStore(s => s.settings.language) === 'en'
+  const [repeat, setRepeat] = useState<WeeklyRepeatRule | undefined>()
+  const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
+  const [showCancelSeries, setShowCancelSeries] = useState(false)
 
   // ── Core state ──────────────────────────────────────
 
   const [mode, setMode] = useState<CardMode>(() => {
     if (editingEvent?.typedData?.type === 'sleep') return 'sleep'
     if (editingEvent?.typedData?.type === 'meal') return 'meal-food'
-    return modeFromCategory(editingEvent?.categoryId ?? defaultColor ?? 'accent')
+    return modeFromCategory(editingEvent?.categoryId ?? defaultColor ?? categories.find((c) => !c.deletedAt)?.id ?? 'sand')
   })
 
   const [categoryId, setCategoryId] = useState<CategoryId>(
-    editingEvent?.categoryId ?? defaultColor ?? 'accent',
+    editingEvent?.categoryId ?? defaultColor ?? categories.find((c) => !c.deletedAt)?.id ?? 'sand',
   )
   const [title, setTitle] = useState(editingEvent?.title ?? '')
   /** D 版：用户点餐次词手动指定的餐次；null 表示按开始时间推断 */
@@ -224,8 +226,9 @@ export function FloatingEventCard({
 
   // Display end timestamp
   const effectiveEndTs = (() => {
-    const ts = clockToTs(endStr, baseDayTs)
-    return crossDay ? ts + 24 * 60 * 60 * 1000 : ts
+    const endDay = new Date(baseDayTs)
+    if (crossDay) endDay.setDate(endDay.getDate() + 1)
+    return clockToTs(endStr, endDay.getTime())
   })()
 
   // Effective start timestamp + live duration (minutes)
@@ -273,8 +276,9 @@ export function FloatingEventCard({
   const defaultSleepSpan = useMemo(() => isEditing ? null : computeSleepDefaultSpan({
     anchor: sleepAnchorRole === 'end' ? defaultTimes.end : defaultTimes.start,
     anchorRole: sleepAnchorRole,
+    durationMinutes: sleepType === 'main' ? 8 * 60 : 60,
     events: existingEvents,
-  }), [isEditing, defaultTimes.start, defaultTimes.end, sleepAnchorRole, existingEvents])
+  }), [isEditing, defaultTimes.start, defaultTimes.end, sleepAnchorRole, sleepType, existingEvents])
   const noSleepGap = !isEditing && mode === 'sleep' && !timeTouched && !defaultSleepSpan
   useEffect(() => {
     if (isEditing || mode !== 'sleep' || timeTouched || !defaultSleepSpan) return
@@ -442,20 +446,21 @@ export function FloatingEventCard({
     // Alt+1~6 → category switching
     if (e.altKey && CATEGORY_BY_ALT_KEY[e.key]) {
       e.preventDefault()
-      selectCategory(CATEGORY_BY_ALT_KEY[e.key])
+      selectCategory(categories.filter((c) => !c.deletedAt)[Number(e.key) - 1]?.id ?? categoryId)
       return
     }
 
     // Enter → 保存并关闭（一次输入一次结束）；Esc 才退出
     if (e.key === 'Enter') {
       e.preventDefault()
-      handleSaveRef.current()
+      void handleSaveRef.current()
       return
     }
 
     // Escape → 先退吃饭子模式，再关卡片
     if (e.key === 'Escape') {
       e.preventDefault()
+      if (savingRef.current || showCancelSeries) return
       if (mode === 'meal-food') {
         setMode('chores')
         setTitle('')
@@ -464,7 +469,7 @@ export function FloatingEventCard({
       }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [topSuggestion, mode, selectCategory, acceptSuggestion])
+  }, [topSuggestion, mode, selectCategory, acceptSuggestion, showCancelSeries])
 
   // ── Save logic ──────────────────────────────────────
 
@@ -480,6 +485,7 @@ export function FloatingEventCard({
   }
 
   async function handleSave() {
+    if (savingRef.current) return
     // 标题里被解析掉的时间/时长片段不再进标题
     const effectiveTitle = draft.title
     const parsedMeal = parseMealEntry(effectiveTitle)
@@ -539,7 +545,18 @@ export function FloatingEventCard({
       }
     }
 
-    const input = {
+    if (!eventTitle.trim()) {
+      setError(en ? 'Please enter a title.' : '请输入标题')
+      inputRef.current?.focus()
+      return
+    }
+    const activeRepeat = !isEditing && !typedData ? repeat : undefined
+    if (activeRepeat) {
+      const preview = getWeeklyRepeatPreview(activeRepeat, startTime, en)
+      if (preview.error) { setError(preview.error); return }
+    }
+
+    const input: CreateEventInput = {
       title: eventTitle,
       startTime,
       endTime,
@@ -547,8 +564,12 @@ export function FloatingEventCard({
       categoryId: saveCategory,
       typedKey: typedData?.type ?? null,
       typedData,
+      ...(activeRepeat ? { repeat: activeRepeat } : {}),
     }
 
+    savingRef.current = true
+    setSaving(true)
+    setError(null)
     try {
       if (isEditing && editingEvent) {
         await onUpdate({ id: editingEvent.id, ...input })
@@ -561,8 +582,11 @@ export function FloatingEventCard({
         } catch { /* ignore */ }
         onClose()
       }
-    } catch {
-      setError('保存失败')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      savingRef.current = false
+      setSaving(false)
     }
   }
 
@@ -993,6 +1017,7 @@ export function FloatingEventCard({
           {isEditing && (
             <button
               type="button"
+              disabled={saving}
               onClick={handleDelete}
               className="rounded-sm px-[11px] py-[5px] font-serif text-[11px] tracking-[0.02em] transition-opacity duration-150 hover:opacity-70"
               style={{ color: 'var(--color-text-danger)' }}
@@ -1002,7 +1027,8 @@ export function FloatingEventCard({
           )}
           <button
             type="button"
-            onClick={() => handleSave()}
+            disabled={saving}
+            onClick={() => { void handleSave() }}
             className="rounded-sm px-[11px] py-[5px] font-serif text-[11px] font-medium tracking-[0.02em] transition-[filter] duration-150 hover:brightness-110"
             style={{ backgroundColor: 'var(--paper-card-accent)', color: 'var(--paper-card-bg)' }}
           >
@@ -1164,6 +1190,7 @@ export function FloatingEventCard({
           {isEditing && (
             <button
               type="button"
+              disabled={saving}
               onClick={handleDelete}
               className="rounded-sm px-[11px] py-[5px] font-serif text-[11px] tracking-[0.02em] transition-opacity duration-150 hover:opacity-70"
               style={{ color: 'var(--color-text-danger)' }}
@@ -1173,7 +1200,8 @@ export function FloatingEventCard({
           )}
           <button
             type="button"
-            onClick={() => handleSave()}
+            disabled={saving}
+            onClick={() => { void handleSave() }}
             className="rounded-sm px-[11px] py-[5px] font-serif text-[11px] font-medium tracking-[0.02em] transition-[filter] duration-150 hover:brightness-110"
             style={{ backgroundColor: 'var(--event-sand-fill)', color: 'var(--paper-card-bg)' }}
           >
@@ -1189,7 +1217,9 @@ export function FloatingEventCard({
   function renderDefaultMode() {
     const showRecent = !isEditing && title.trim().length === 0
     const showMealShortcut = showRecent
-    const activeCategoryName = categories.find((category) => category.id === categoryId)?.name ?? categoryId
+    const activeCategoryName = mealIntent
+      ? '饮食'
+      : categories.find((category) => category.id === categoryId)?.name ?? categoryId
 
     return (
       <>
@@ -1327,10 +1357,14 @@ export function FloatingEventCard({
           </div>
         )}
 
+        {!isEditing && !mealIntent && !hygieneHint && (
+          <WeeklyRepeatFields value={repeat} onChange={setRepeat} startTime={effectiveStartTs} disabled={saving} />
+        )}
+
         {/* 纸脚：裸圆点 + 文字按钮，没有方块边框 */}
         <div className="mt-3 flex items-center gap-[7px] px-[15px] pb-[11px] pt-[6px]">
-          <div data-card-dots="paper" className="flex min-w-0 flex-1 items-center gap-[7px]">
-            {CATEGORY_BARS.map(({ id, altKey }) => {
+          <div data-card-dots="paper" className="flex min-w-0 flex-1 flex-wrap items-center gap-[7px]">
+            {categories.filter((c) => !c.deletedAt).map(({ id }, index) => {
               const name = categories.find((category) => category.id === id)?.name ?? id
               const active = id === categoryId
               return (
@@ -1338,7 +1372,7 @@ export function FloatingEventCard({
                   key={id}
                   type="button"
                   onClick={() => selectCategory(id)}
-                  title={`${name} · Alt+${altKey}`}
+                  title={`${name}${index < 6 ? ` · Alt+${index + 1}` : ''}`}
                   aria-label={name}
                   aria-pressed={active}
                   className="grid h-[13px] w-[13px] place-items-center rounded-full p-0 transition-all duration-150"
@@ -1364,7 +1398,8 @@ export function FloatingEventCard({
             {isEditing && (
               <button
                 type="button"
-                onClick={handleDelete}
+                disabled={saving}
+              onClick={handleDelete}
                 className="rounded-sm px-[11px] py-[5px] font-serif text-[11px] tracking-[0.02em] transition-colors duration-150 hover:opacity-70"
                 style={{ color: 'var(--color-text-danger)' }}
               >
@@ -1373,7 +1408,8 @@ export function FloatingEventCard({
             )}
             <button
               type="button"
-              onClick={() => handleSave()}
+              disabled={saving}
+              onClick={() => { void handleSave() }}
               className="rounded-sm px-[11px] py-[5px] font-serif text-[11px] font-medium tracking-[0.02em] transition-[filter] duration-150 hover:brightness-110"
               style={{ backgroundColor: 'var(--paper-card-accent)', color: 'var(--paper-card-bg)' }}
             >
@@ -1396,43 +1432,52 @@ export function FloatingEventCard({
       : renderDefaultMode()
 
   return (
-    <Popover open>
-      <PopoverAnchor virtualRef={virtualRef} />
-      <PopoverContent
-        side="right"
-        align="start"
-        sideOffset={8}
-        collisionPadding={16}
-        data-skin="paper"
-        className={cn(
-          'max-md:!w-[calc(100vw-1rem)]',
-          mode === 'meal-food' ? 'w-[352px] max-md:max-w-[352px] overflow-hidden' : 'w-[352px] max-md:max-w-[352px]',
-        )}
-        style={mode === 'meal-food'
-          ? {
-              ['--paper-card-accent' as string]: catColor,
-              background: 'var(--event-sand-bg)',
-              padding: '20px',
-              borderRadius: 3,
-              border: '1px solid var(--paper-card-edge)',
-            }
-          : {
-              // 纸：容器自己不留 padding，由各区块负责 —— 否则 20px + 15px 叠成 35px
-              // 强调色由当前分类注入，覆盖 tokens.css 里的兜底值
-              ['--paper-card-accent' as string]: catColor,
-              background: 'var(--paper-card-bg)',
-              padding: 0,
-              borderRadius: 3,
-              border: '1px solid var(--paper-card-edge)',
-              borderLeft: '3px solid var(--paper-card-accent)',
-              boxShadow: 'inset 0 1px 0 var(--paper-card-lit), 0 2px 8px rgba(43,38,32,0.045)',
-            }}
-        onPointerDownOutside={onClose}
-        onEscapeKeyDown={onClose}
-        onOpenAutoFocus={(e) => e.preventDefault()}
-      >
-        {content}
-      </PopoverContent>
-    </Popover>
+    <>
+      <Popover open>
+        <PopoverAnchor virtualRef={virtualRef} />
+        <PopoverContent
+          side="right"
+          align="start"
+          sideOffset={8}
+          collisionPadding={16}
+          data-skin="paper"
+          className={cn(
+            'max-md:!w-[calc(100vw-1rem)]',
+            mode === 'meal-food' ? 'w-[352px] max-md:max-w-[352px] overflow-hidden' : 'w-[352px] max-md:max-w-[352px]',
+          )}
+          style={mode === 'meal-food'
+            ? {
+                ['--paper-card-accent' as string]: catColor,
+                background: 'var(--event-sand-bg)',
+                padding: '20px',
+                borderRadius: 3,
+                border: '1px solid var(--paper-card-edge)',
+              }
+            : {
+                maxHeight: 'var(--radix-popover-content-available-height, calc(100dvh - 32px))',
+                overflowY: 'auto',
+                // 纸：容器自己不留 padding，由各区块负责 —— 否则 20px + 15px 叠成 35px
+                // 强调色由当前分类注入，覆盖 tokens.css 里的兜底值
+                ['--paper-card-accent' as string]: catColor,
+                background: 'var(--paper-card-bg)',
+                padding: 0,
+                borderRadius: 3,
+                border: '1px solid var(--paper-card-edge)',
+                borderLeft: '3px solid var(--paper-card-accent)',
+                boxShadow: 'inset 0 1px 0 var(--paper-card-lit), 0 2px 8px rgba(43,38,32,0.045)',
+              }}
+          onPointerDownOutside={e => { if (showCancelSeries || savingRef.current) e.preventDefault(); else onClose() }}
+          onEscapeKeyDown={e => { if (showCancelSeries || savingRef.current) e.preventDefault(); else onClose() }}
+          onOpenAutoFocus={(e) => e.preventDefault()}
+        >
+          {editingEvent?.recurrence && <div className="px-[15px] pt-2 text-xs text-text-secondary">
+            <p>{en ? 'Weekly repeat · Changes apply only to this event.' : '每周重复 · 编辑仅修改当前事件'}</p>
+            <button type="button" disabled={saving} className="mt-1 text-text-danger" onClick={() => setShowCancelSeries(true)}>{en ? 'Cancel repeats from this week' : '从本周起取消重复'}</button>
+          </div>}
+          {content}
+        </PopoverContent>
+      </Popover>
+    {editingEvent?.recurrence && <CancelRecurringEventsDialog event={editingEvent} open={showCancelSeries} onOpenChange={setShowCancelSeries} onCancelled={onClose} />}
+    </>
   )
 }

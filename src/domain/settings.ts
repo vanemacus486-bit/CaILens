@@ -1,4 +1,5 @@
 import type { ShortcutAction, ShortcutString } from './shortcuts'
+import type { CategoryPresetState } from './category'
 import type { HygieneActivityDef } from './hygieneActivity'
 import { DEFAULT_HYGIENE_ACTIVITIES } from './hygieneActivity'
 import type { HabitPlan } from './habitPlan'
@@ -26,6 +27,7 @@ export type DefaultView = 'week' | 'month'
 
 export interface AppSettings {
   id: 'default'   // singleton — Dexie primary key is always 'default'
+  categoryPresets?: CategoryPresetState
   language: AppLanguage
   theme?: AppTheme
   uiFont?: UiFont

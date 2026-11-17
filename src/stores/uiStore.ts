@@ -14,6 +14,7 @@ export type SettingsTab =
   | 'appearance'
   | 'interface'
   | 'file'
+  | 'categories'
   | 'shortcuts'
   | 'core-plugins'
   | 'third-party'

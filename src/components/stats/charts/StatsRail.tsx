@@ -9,7 +9,7 @@
 
 import type { CategoryId } from '@/domain/category'
 
-const CATEGORY_IDS: CategoryId[] = ['accent', 'sage', 'sand', 'sky', 'rose', 'stone']
+import { useCategoryStore } from '@/stores/categoryStore'
 
 interface StatsRailProps {
   mode: 'multi' | 'single' | 'empty'
@@ -19,12 +19,13 @@ interface StatsRailProps {
 }
 
 export function StatsRail({ mode, selected, onToggle, onSelect }: StatsRailProps) {
+  const categories = useCategoryStore((s) => s.categories)
   if (mode === 'empty') return null
 
   return (
     <div className="stats-rail-horizontal">
       <style>{STATS_RAIL_CSS}</style>
-      {CATEGORY_IDS.map((id) => {
+      {categories.map(({ id, name }) => {
         const isSelected = Array.isArray(selected) ? selected.includes(id) : selected === id
         return (
           <button
@@ -34,8 +35,8 @@ export function StatsRail({ mode, selected, onToggle, onSelect }: StatsRailProps
               borderColor: `var(--event-${id}-fill)`,
               backgroundColor: `var(--event-${id}-fill)`,
             }}
-            title={id}
-            aria-label={id}
+            title={name}
+            aria-label={name}
             onClick={() => {
               if (mode === 'multi') onToggle?.(id)
               else onSelect?.(id)
@@ -53,6 +54,7 @@ const STATS_RAIL_CSS = `
 .stats-rail-horizontal {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
 }
 

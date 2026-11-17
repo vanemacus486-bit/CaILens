@@ -8,6 +8,8 @@ import {
 } from '@/components/ui/alert-dialog'
 import type { CalendarEvent } from '@/domain/event'
 import sleepingCatImage from '@/assets/illustrations/sleeping-cat.webp'
+import { CancelRecurringEventsDialog } from './CancelRecurringEventsDialog'
+import { useAppSettingsStore } from '@/stores/settingsStore'
 
 interface EventDetailCardProps {
   event:    CalendarEvent
@@ -88,6 +90,8 @@ function SleepChip({ children }: { children: string }) {
 
 export function EventDetailCard({ event, anchorEl, onEdit, onDelete, onClose }: EventDetailCardProps) {
   const [showConfirm, setShowConfirm] = useState(false)
+  const [showCancelSeries, setShowCancelSeries] = useState(false)
+  const en = useAppSettingsStore(s => s.settings.language) === 'en'
 
   const virtualRef = useRef<HTMLElement>(null!)
   virtualRef.current = anchorEl
@@ -113,8 +117,8 @@ export function EventDetailCard({ event, anchorEl, onEdit, onDelete, onClose }: 
             borderColor: 'rgba(255,255,255,0.4)',
             boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.35), var(--shadow-card-float)',
           }}
-          onPointerDownOutside={onClose}
-          onEscapeKeyDown={onClose}
+          onPointerDownOutside={e => { if (showConfirm || showCancelSeries) e.preventDefault(); else onClose() }}
+          onEscapeKeyDown={e => { if (showConfirm || showCancelSeries) e.preventDefault(); else onClose() }}
           onOpenAutoFocus={(e) => e.preventDefault()}
         >
           {/* 睡眠事件：顶部猫咪插图带 */}
@@ -152,6 +156,15 @@ export function EventDetailCard({ event, anchorEl, onEdit, onDelete, onClose }: 
             <p className="text-xs text-text-secondary font-sans leading-relaxed pl-[22px]">
               {fmtDateLine(event.startTime, event.endTime)}
             </p>
+
+            {event.recurrence && (
+              <div className="space-y-1 pl-[22px] text-xs">
+                <p className="text-text-secondary">{en ? 'Weekly repeat · Edit applies only to this event' : '每周重复 · 编辑仅修改当前事件'}</p>
+                <button type="button" className="text-text-danger hover:opacity-70" onClick={() => setShowCancelSeries(true)}>
+                  {en ? 'Cancel repeats from this week' : '从本周起取消重复'}
+                </button>
+              </div>
+            )}
 
             {/* Sleep quality (5-moon scale) */}
             {sleep && (
@@ -202,8 +215,8 @@ export function EventDetailCard({ event, anchorEl, onEdit, onDelete, onClose }: 
             <AlertDialogTitle>删除事件？</AlertDialogTitle>
             <AlertDialogDescription>
               {isEmpty
-                ? '此事件将被永久删除。'
-                : `"${event.title}" 将被永久删除。`
+                ? '仅删除本次事件，可撤销。'
+                : `仅删除本次“${event.title}”，可撤销。`
               }
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -218,6 +231,7 @@ export function EventDetailCard({ event, anchorEl, onEdit, onDelete, onClose }: 
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {event.recurrence && <CancelRecurringEventsDialog event={event} open={showCancelSeries} onOpenChange={setShowCancelSeries} onCancelled={onClose} />}
     </>
   )
 }

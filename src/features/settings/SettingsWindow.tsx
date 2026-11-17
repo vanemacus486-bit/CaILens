@@ -30,6 +30,7 @@ import { useAppSettingsStore } from '@/stores/settingsStore'
 import { useCategoryStore } from '@/stores/categoryStore'
 import { useProfileStore } from '@/stores/profileStore'
 import { subscribeCrossWindowWrites } from '@/lib/crossWindowSync'
+import { fireAndForget } from '@/lib/fireAndForget'
 import { isTauriDesktop } from '@/lib/platform'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { WindowControls } from '@/components/nav/WindowControls'
@@ -67,8 +68,8 @@ export function SettingsWindow() {
   // ── 别处（主窗口）改了设置 → 本窗口重读 ─────────────────────────
   useEffect(() => {
     return subscribeCrossWindowWrites((table) => {
-      if (table === 'settings') void useAppSettingsStore.getState().loadSettings()
-      else if (table === 'categories') void useCategoryStore.getState().loadCategories()
+      if (table === 'settings') fireAndForget(useAppSettingsStore.getState().loadSettings(true).then(() => useCategoryStore.getState().loadCategories()), 'sync settings')
+      else if (table === 'categories') void useCategoryStore.getState().loadCategories(true)
       else if (table === 'profile') void useProfileStore.getState().loadProfile()
     })
   }, [])

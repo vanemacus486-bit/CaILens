@@ -28,7 +28,7 @@ export function maybeLearnKeyword(
 ): KeywordFolder[] | null {
   if (!title || !categoryId) return null
 
-  const cat = categories.find((c) => c.id === categoryId)
+  const cat = categories.find((c) => c.id === categoryId && !c.deletedAt)
   if (!cat || cat.folders.length === 0) return null
 
   const first = cat.folders[0]

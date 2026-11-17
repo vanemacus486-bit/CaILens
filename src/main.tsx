@@ -1,4 +1,6 @@
 import { StrictMode } from 'react'
+import { useCategoryStore } from '@/stores/categoryStore'
+import { installCategoryColors } from '@/lib/categoryColors'
 import { createRoot } from 'react-dom/client'
 import { getAdapter } from '@/data/adapterFactory'
 import { initRepositories } from '@/data/getRepositories'
@@ -49,6 +51,7 @@ async function bootstrap() {
 
   const adapter = await getAdapter()
   initRepositories(adapter)
+  installCategoryColors(useCategoryStore)
 
   // 开发服务器：事件表为空时播种 28 天模板数据（生产构建里被 DEV 守卫消除）
   if (import.meta.env.DEV) {

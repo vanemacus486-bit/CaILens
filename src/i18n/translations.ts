@@ -813,6 +813,57 @@ export const translations: TranslationDict = {
     fr: 'Version, mises à jour et langue',
     ru: 'Версия, обновления и язык интерфейса',
   },
+  'settings.advanced.title': {
+    zh: '高级', en: 'Advanced', es: 'Avanzado', ar: 'متقدم', fr: 'Avancé', ru: 'Дополнительно',
+  },
+  'settings.advanced.description': {
+    zh: '此设备上的命令行与图形设置。', en: 'Command-line and graphics settings for this device.', es: 'Opciones de terminal y gráficos de este dispositivo.', ar: 'إعدادات سطر الأوامر والرسوم لهذا الجهاز.', fr: 'Réglages du terminal et des graphismes de cet appareil.', ru: 'Настройки командной строки и графики этого устройства.',
+  },
+  'settings.advanced.cli': {
+    zh: '开启命令行', en: 'Enable command line', es: 'Activar línea de comandos', ar: 'تفعيل سطر الأوامر', fr: 'Activer la ligne de commande', ru: 'Включить командную строку',
+  },
+  'settings.advanced.cliHint': {
+    zh: '注册 cailens 命令，供终端、脚本与 AI 工具读写本地数据。需要 Node.js 20.19 或更新版本。', en: 'Register cailens for terminals, scripts and AI tools to access local data. Requires Node.js 20.19 or later.', es: 'Registra cailens para acceder a datos locales desde terminales, scripts e IA. Requiere Node.js 20.19 o posterior.', ar: 'تسجيل cailens للوصول إلى البيانات المحلية من الطرفية والنصوص وأدوات الذكاء الاصطناعي. يتطلب Node.js 20.19 أو أحدث.', fr: 'Enregistre cailens pour accéder aux données locales depuis le terminal, les scripts et les outils IA. Nécessite Node.js 20.19 ou ultérieur.', ru: 'Регистрация cailens для доступа к локальным данным из терминала, скриптов и ИИ. Требуется Node.js 20.19 или новее.',
+  },
+  'settings.advanced.hardware': {
+    zh: '硬件加速', en: 'Hardware acceleration', es: 'Aceleración por hardware', ar: 'تسريع الأجهزة', fr: 'Accélération matérielle', ru: 'Аппаратное ускорение',
+  },
+  'settings.advanced.hardwareHint': {
+    zh: '使用 GPU 加速界面渲染。出现闪烁、黑屏或显卡兼容问题时可关闭。', en: 'Use the GPU to render the interface. Turn off if you experience flickering, a black screen or graphics compatibility issues.', es: 'Usa la GPU para renderizar la interfaz. Desactiva si hay parpadeos, pantalla negra o problemas gráficos.', ar: 'استخدام معالج الرسوم لعرض الواجهة. عطّله عند الوميض أو الشاشة السوداء أو مشكلات توافق الرسوم.', fr: 'Utilise le GPU pour afficher l’interface. Désactivez en cas de scintillement, d’écran noir ou de problème graphique.', ru: 'Использовать GPU для отрисовки интерфейса. Отключите при мерцании, чёрном экране или проблемах с графикой.',
+  },
+  'settings.advanced.desktopOnly': {
+    zh: '以下设置仅适用于 Windows 桌面应用，网页版由浏览器管理。', en: 'These settings are available in the Windows desktop app. The web version is managed by your browser.', es: 'Disponibles en la app de escritorio para Windows. El navegador gestiona la versión web.', ar: 'تتوفر هذه الإعدادات في تطبيق Windows. يدير المتصفح نسخة الويب.', fr: 'Ces réglages sont disponibles dans l’application Windows. Le navigateur gère la version web.', ru: 'Эти настройки доступны в приложении Windows. Веб-версией управляет браузер.',
+  },
+  'settings.advanced.windowsOnly': {
+    zh: '此选项适用于 Windows 桌面应用。', en: 'Available on Windows desktop.', es: 'Disponible en Windows.', ar: 'متاح على Windows.', fr: 'Disponible sous Windows.', ru: 'Доступно в Windows.',
+  },
+  'settings.advanced.nodeRequired': {
+    zh: '请安装 Node.js 20.19 或更新版本，然后重新打开应用并重试。', en: 'Install Node.js 20.19 or later, then reopen the app and retry.', es: 'Instala Node.js 20.19 o posterior y vuelve a abrir la app.', ar: 'ثبّت Node.js 20.19 أو أحدث ثم أعد فتح التطبيق.', fr: 'Installez Node.js 20.19 ou ultérieur, puis rouvrez l’application.', ru: 'Установите Node.js 20.19 или новее и перезапустите приложение.',
+  },
+  'settings.advanced.cliResourcesMissing': {
+    zh: '命令行资源缺失，请重新安装桌面应用。', en: 'Command-line resources are missing. Reinstall the desktop app.', es: 'Faltan los recursos de terminal. Reinstala la app.', ar: 'موارد سطر الأوامر مفقودة. أعد تثبيت التطبيق.', fr: 'Les ressources du terminal sont absentes. Réinstallez l’application.', ru: 'Отсутствуют ресурсы командной строки. Переустановите приложение.',
+  },
+  'settings.advanced.cliReady': {
+    zh: '已注册。打开新终端后运行：', en: 'Registered. Run in a new terminal:', es: 'Registrado. Ejecuta en un terminal nuevo:', ar: 'تم التسجيل. شغّل في طرفية جديدة:', fr: 'Enregistré. Exécutez dans un nouveau terminal :', ru: 'Зарегистрировано. Выполните в новом терминале:',
+  },
+  'settings.advanced.terminalRestart': {
+    zh: '终端环境已更新，请重新打开终端。', en: 'Terminal environment updated. Reopen your terminal.', es: 'Entorno actualizado. Abre de nuevo el terminal.', ar: 'تم تحديث بيئة الطرفية. أعد فتحها.', fr: 'Environnement mis à jour. Rouvrez votre terminal.', ru: 'Окружение обновлено. Откройте терминал заново.',
+  },
+  'settings.advanced.restartNow': {
+    zh: '立即重启', en: 'Restart now', es: 'Reiniciar ahora', ar: 'إعادة التشغيل الآن', fr: 'Redémarrer maintenant', ru: 'Перезапустить сейчас',
+  },
+  'settings.advanced.restartRequired': {
+    zh: '已保存，完全退出并重新打开 CaILens 后生效。', en: 'Saved. Quit and reopen CaILens to apply.', es: 'Guardado. Cierra y vuelve a abrir CaILens para aplicar.', ar: 'تم الحفظ. أغلق CaILens وأعد فتحه للتطبيق.', fr: 'Enregistré. Quittez et rouvrez CaILens pour appliquer.', ru: 'Сохранено. Закройте и откройте CaILens для применения.',
+  },
+  'settings.advanced.hardwareRestartHint': {
+    zh: '更改后需完全退出并重新打开 CaILens。', en: 'Changes require quitting and reopening CaILens.', es: 'Los cambios requieren reiniciar CaILens.', ar: 'تتطلب التغييرات إعادة فتح CaILens.', fr: 'Les changements nécessitent de relancer CaILens.', ru: 'Изменения требуют перезапуска CaILens.',
+  },
+  'settings.advanced.failed': {
+    zh: '操作失败：', en: 'Operation failed:', es: 'Error:', ar: 'فشلت العملية:', fr: 'Échec :', ru: 'Ошибка:',
+  },
+  'settings.advanced.retry': {
+    zh: '重新检查', en: 'Check again', es: 'Comprobar de nuevo', ar: 'إعادة الفحص', fr: 'Vérifier à nouveau', ru: 'Проверить снова',
+  },
   'settings.section.application': {
     zh: '应用',
     en: 'Application',

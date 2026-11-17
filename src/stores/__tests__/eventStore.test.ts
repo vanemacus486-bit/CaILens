@@ -5,9 +5,11 @@ import type { CalendarEvent } from '@/domain/event'
 
 const mocks = vi.hoisted(() => ({
   getByTimeRange: vi.fn<(start: number, end: number) => Promise<CalendarEvent[]>>(),
+  getAll: vi.fn<() => Promise<CalendarEvent[]>>(),
   create: vi.fn(),
   update: vi.fn(),
   delete: vi.fn(),
+  bulkUpdateCategories: vi.fn(async () => {}),
 }))
 
 vi.mock('@/data/getRepositories', () => ({
@@ -19,6 +21,8 @@ vi.mock('@/use-cases/classifyAndLearnKeyword', () => ({
 }))
 
 import { useEventStore, clearEventCache } from '../eventStore'
+import { useCategoryStore } from '../categoryStore'
+import { tryLearnAndReclassify } from '@/use-cases/classifyAndLearnKeyword'
 
 // ── Fixtures ─────────────────────────────────────────────────
 
@@ -177,5 +181,72 @@ describe('write methods keep all 3 arrays in sync', () => {
     expect(s.events).toHaveLength(0)
     expect(s.rangeEvents).toHaveLength(0)
     expect(s.allEvents).toHaveLength(0)
+  })
+})
+
+// ── 类型化事件与关键词分类解耦 ─────────────────────────────
+//
+// 饮食 / 卫生 / 睡眠按 typedData 归类；它们的标题不是分类规则。
+// 一旦学习，「牛肉面」会混进庶务的关键词，分类页里两种归类就纠缠在一起。
+
+describe('typed events stay out of keyword classification', () => {
+  const meal = makeEvent('meal', {
+    title: '牛肉面',
+    color: 'sand',
+    categoryId: 'sand',
+    typedKey: 'meal',
+    typedData: { type: 'meal', mealOrder: 'lunch', foodTags: [], source: 'home' },
+  })
+
+  it('createEvent 不为饮食记录学习关键词', async () => {
+    mocks.create.mockResolvedValueOnce(meal)
+
+    await useEventStore.getState().createEvent({
+      title: meal.title,
+      startTime: meal.startTime,
+      endTime: meal.endTime,
+      color: 'sand',
+      categoryId: 'sand',
+      typedKey: 'meal',
+      typedData: meal.typedData,
+    })
+
+    expect(tryLearnAndReclassify).not.toHaveBeenCalled()
+  })
+
+  it('createEvent 仍为普通事件学习关键词', async () => {
+    const plain = makeEvent('plain', { title: '写周报' })
+    mocks.create.mockResolvedValueOnce(plain)
+
+    await useEventStore.getState().createEvent({
+      title: plain.title,
+      startTime: plain.startTime,
+      endTime: plain.endTime,
+      color: 'accent',
+      categoryId: 'accent',
+    })
+
+    expect(tryLearnAndReclassify).toHaveBeenCalled()
+  })
+
+  it('reclassifyAllEvents 跳过类型化事件，普通事件照常重分类', async () => {
+    useCategoryStore.setState({
+      categories: [{
+        id: 'sand',
+        name: '庶务时间',
+        color: 'sand',
+        weeklyBudget: 5,
+        folders: [{ id: 'default', name: '默认', keywords: ['牛肉面'] }],
+      }],
+    })
+    const plain = makeEvent('plain', { title: '牛肉面', categoryId: 'accent', color: 'accent' })
+    mocks.getAll.mockResolvedValueOnce([meal, plain])
+
+    await useEventStore.getState().reclassifyAllEvents()
+
+    expect(mocks.bulkUpdateCategories).toHaveBeenCalledTimes(1)
+    expect(mocks.bulkUpdateCategories).toHaveBeenCalledWith([
+      { id: 'plain', color: 'sand', categoryId: 'sand' },
+    ])
   })
 })

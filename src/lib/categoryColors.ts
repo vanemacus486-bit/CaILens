@@ -1,0 +1,46 @@
+import type { Category } from '@/domain/category'
+import { DEFAULT_CATEGORIES } from '@/domain/category'
+
+/** Capture stylesheet colors before overrides, avoiding token alias cycles. */
+export function installCategoryColors(store: {
+  getState: () => { categories: Category[] }
+  subscribe: (listener: (state: { categories: Category[] }) => void) => () => void
+}): () => void {
+  const root = document.documentElement
+  const roles = ['fill', 'text', 'bg', 'border'] as const
+  const overrides = new Set<string>()
+  const apply = () => {
+    for (const key of overrides) root.style.removeProperty(key)
+    overrides.clear()
+    const computed = getComputedStyle(root)
+    const palette = new Map<string, string>()
+    for (const c of DEFAULT_CATEGORIES) for (const role of roles) {
+      const value = computed.getPropertyValue(`--event-${c.id}-${role}`).trim()
+        || computed.getPropertyValue(`--event-${c.id}-fill`).trim()
+      palette.set(`${c.id}-${role}`, value)
+      root.style.setProperty(`--category-palette-${c.id}-${role}`, value)
+      overrides.add(`--category-palette-${c.id}-${role}`)
+    }
+    const baseSleep = computed.getPropertyValue('--cat-sleep').trim()
+    for (const c of store.getState().categories) {
+      if (!/^[a-zA-Z0-9_-]+$/.test(c.id)) continue
+      if (c.id === 'stone' && c.color !== 'stone') {
+        root.style.setProperty('--cat-sleep', c.color.startsWith('#') ? c.color : palette.get(`${c.color}-fill`) || baseSleep)
+        overrides.add('--cat-sleep')
+      }
+      for (const role of roles) {
+        const key = `--event-${c.id}-${role}`
+        const color = c.color.startsWith('#')
+          ? role === 'bg' ? `color-mix(in srgb, ${c.color} 18%, var(--surface-base))` : c.color
+          : palette.get(`${c.color}-${role}`) || '#8e8e8e'
+        root.style.setProperty(key, color)
+        overrides.add(key)
+      }
+    }
+  }
+  const unsubscribe = store.subscribe(apply)
+  const observer = new MutationObserver(apply)
+  observer.observe(root, { attributes: true, attributeFilter: ['class', 'data-theme', 'data-style'] })
+  apply()
+  return () => { unsubscribe(); observer.disconnect(); for (const key of overrides) root.style.removeProperty(key) }
+}

@@ -41,6 +41,7 @@ export function CategoryNameEditor({ id, name, onCommit }: CategoryNameEditorPro
       <input
         ref={inputRef}
         type="text"
+        aria-label={`分类名称：${name}`}
         value={editing ? value : name}
         maxLength={CATEGORY_NAME_MAX_LENGTH}
         onChange={(e) => setValue(e.target.value)}

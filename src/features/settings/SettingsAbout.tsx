@@ -6,6 +6,7 @@ import { fireAndForget } from '@/lib/fireAndForget'
 import { RELEASES_PAGE } from '@/lib/appUpdate'
 import { useT } from '@/i18n/useT'
 import { LANGUAGE_LABELS, LANGUAGE_ORDER } from '@/i18n/types'
+import { SettingsAdvanced } from './SettingsAdvanced'
 import {
   SettingsButton,
   SettingsHeader,
@@ -18,8 +19,7 @@ import {
  * 「关于」页。
  *
  * 版本号、检查更新、自动更新、版本回退**不在这里**——它们在「版本」页。
- * 这一页只回答「这是哪个应用、界面用什么语言、出问题找谁」，
- * 所以它短：语言一组、帮助一组。
+ * 语言、帮助和仅限本机的高级配置集中在此。
  */
 export function SettingsAbout() {
   const language = useAppSettingsStore((s) => s.settings.language)
@@ -103,6 +103,8 @@ export function SettingsAbout() {
           </SettingsButton>
         </SettingsRow>
       </SettingsSection>
+
+      <SettingsAdvanced />
 
       <p className="font-sans text-xs leading-relaxed text-text-tertiary">
         {t('settings.footer')}

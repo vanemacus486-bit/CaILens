@@ -1,6 +1,7 @@
 import type { CategoryId } from './category'
 
-export type EventColor = 'accent' | 'sage' | 'sand' | 'sky' | 'rose' | 'stone'
+/** Compatibility field: stores a category ID; display colors live on Category. */
+export type EventColor = CategoryId
 
 export const EVENT_COLORS: readonly EventColor[] = [
   'accent', 'sage', 'sand', 'sky', 'rose', 'stone',
@@ -121,9 +122,28 @@ export function isHygieneData(data: TypedEventData): data is HygieneData {
   return data.type === 'hygiene'
 }
 
+/**
+ * 是否为「按类型记录」的事件（饮食 / 卫生 / 睡眠）。
+ *
+ * 这类事件不参与关键词学习与关键词重分类 —— 它们的归类由类型决定，
+ * 标题只是内容，不是分类规则。见 `TYPED_EVENT_CATEGORY`。
+ */
+export function isTypedEvent(
+  event: Pick<CalendarEvent, 'typedData' | 'typedKey'>,
+): boolean {
+  return event.typedData != null || event.typedKey != null
+}
+
 /** 根据时长自动判定睡眠类型：< 2h 为小睡 */
 export function inferSleepType(durationMinutes: number): SleepSubType {
   return durationMinutes < 120 ? 'nap' : 'main'
+}
+
+export type WeeklyRepeatRule = {
+  frequency: 'weekly'
+  intervalWeeks: number
+  weekdays: number[]
+  weekCount: number
 }
 
 export interface CalendarEvent {
@@ -144,11 +164,22 @@ export interface CalendarEvent {
   goalId?: string | null
   /** 软删除时间戳（UTC ms）；非空则视为已删除，不在普通查询中返回 */
   deletedAt?: number
+  /** Persisted ownership of a series cancellation, retained until undo for reload-safe retries. */
+  cancellationBatch?: {
+    id: string
+    anchorEventId: string
+  }
+  recurrence?: WeeklyRepeatRule & {
+    seriesId: string
+    occurrenceStartTime: number
+  }
   createdAt: number   // UTC ms
   updatedAt: number   // UTC ms
 }
 
-export type CreateEventInput = Omit<CalendarEvent, 'id' | 'createdAt' | 'updatedAt'>
+export type CreateEventInput = Omit<CalendarEvent, 'id' | 'createdAt' | 'updatedAt'> & {
+  repeat?: WeeklyRepeatRule
+}
 
 export type UpdateEventInput = Pick<CalendarEvent, 'id'> &
   Partial<Omit<CalendarEvent, 'id' | 'createdAt'>>

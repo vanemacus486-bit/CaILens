@@ -1,4 +1,5 @@
-import type { CalendarEvent, CreateEventInput, EventColor, UpdateEventInput } from '@/domain/event'
+import type { CalendarEvent, CreateEventInput, EventColor, UpdateEventInput, WeeklyRepeatRule } from '@/domain/event'
+import { buildWeeklyEventInputs, getRecurrenceWeekStart } from '@/domain/eventRecurrence'
 import type { CategoryId } from '@/domain/category'
 import type { StorageAdapter } from './adapters/StorageAdapter'
 
@@ -84,15 +85,118 @@ export class EventRepository {
   }
 
   async create(input: CreateEventInput): Promise<CalendarEvent> {
+    if (input.repeat) return (await this.createRecurring(input, input.repeat))[0]
+    const { repeat, ...data } = input
+    void repeat
     const now = this.clock.now()
     const event: CalendarEvent = {
-      ...input,
+      ...data,
       id: this.idGen.generate(),
       createdAt: now,
       updatedAt: now,
     }
     await this.adapter.events.put(event)
     return event
+  }
+
+  /** 固定全部 ID 后逐条写入；文件适配器不提供真实事务回滚。 */
+  async createRecurring(input: CreateEventInput, rule: WeeklyRepeatRule): Promise<CalendarEvent[]> {
+    const inputs = buildWeeklyEventInputs(input, rule, this.idGen.generate())
+    const now = this.clock.now()
+    const events = inputs.map((data): CalendarEvent => ({
+      ...data,
+      id: this.idGen.generate(),
+      createdAt: now,
+      updatedAt: now,
+    }))
+    if (new Set(events.map((event) => event.id)).size !== events.length) {
+      throw new Error('Cannot create recurring events: duplicate generated IDs')
+    }
+    const existing = await this.adapter.events.bulkGet(events.map((event) => event.id))
+    if (existing.some((event) => event !== undefined)) {
+      throw new Error('Cannot create recurring events: generated ID already exists')
+    }
+    await this.putSeriesWithRollback(events, events.map(() => undefined))
+    return events
+  }
+
+  async getSeriesFromWeek(eventId: string): Promise<CalendarEvent[]> {
+    const selected = await this.adapter.events.get(eventId)
+    if (!selected?.recurrence) return []
+    const { seriesId, occurrenceStartTime } = selected.recurrence
+    const cutoff = getRecurrenceWeekStart(occurrenceStartTime)
+    const all = await this.adapter.events.getAll()
+    return all.filter((event) => !event.deletedAt
+      && event.recurrence?.seriesId === seriesId
+      && getRecurrenceWeekStart(event.recurrence.occurrenceStartTime) >= cutoff)
+      .sort((a, b) => a.recurrence!.occurrenceStartTime - b.recurrence!.occurrenceStartTime)
+  }
+
+  async deleteSeriesFromWeek(eventId: string): Promise<CalendarEvent[]> {
+    const selected = await this.adapter.events.get(eventId)
+    if (!selected?.recurrence) return []
+    const cutoff = getRecurrenceWeekStart(selected.recurrence.occurrenceStartTime)
+    const all = await this.adapter.events.getAll()
+    const belongsToOperation = (event: CalendarEvent) => event.cancellationBatch?.anchorEventId === eventId
+      && event.recurrence?.seriesId === selected.recurrence!.seriesId
+    const previous = all.find((event) => event.deletedAt && belongsToOperation(event))?.cancellationBatch
+    const batch = previous ?? { id: this.idGen.generate(), anchorEventId: eventId }
+    const originals = all.filter((event) => event.recurrence?.seriesId === selected.recurrence!.seriesId
+      && getRecurrenceWeekStart(event.recurrence.occurrenceStartTime) >= cutoff
+      && (!event.deletedAt || (belongsToOperation(event) && event.cancellationBatch?.id === batch.id)))
+      .sort((a, b) => a.recurrence!.occurrenceStartTime - b.recurrence!.occurrenceStartTime)
+    const now = this.clock.now()
+    const active = originals.filter((event) => !event.deletedAt)
+    await this.putSeriesWithRollback(
+      active.map((event) => ({ ...event, deletedAt: now, updatedAt: now, cancellationBatch: batch })), active,
+    )
+    // Return the full undo set, including tombstones retained by an earlier failed attempt.
+    return originals.map((event) => {
+      const { deletedAt, cancellationBatch, ...original } = event
+      void deletedAt
+      void cancellationBatch
+      return original
+    })
+  }
+
+  async restoreMany(ids: string[]): Promise<CalendarEvent[]> {
+    const existing = await this.adapter.events.bulkGet([...new Set(ids)])
+    const originals = existing.filter((event): event is CalendarEvent => event !== undefined)
+    const now = this.clock.now()
+    const restored = originals.map((event) => event.deletedAt || event.cancellationBatch
+      ? { ...event, deletedAt: undefined, cancellationBatch: undefined, updatedAt: now } : event)
+    const changed = restored.filter((_, index) => !!originals[index].deletedAt || !!originals[index].cancellationBatch)
+    await this.putSeriesWithRollback(changed, originals.filter((event) => !!event.deletedAt || !!event.cancellationBatch))
+    return restored
+  }
+
+  private async putSeriesWithRollback(
+    events: CalendarEvent[], originals: (CalendarEvent | undefined)[],
+  ): Promise<void> {
+    let attempted = 0
+    try {
+      for (const event of events) {
+        // Include a rejected put: a filesystem write may succeed before reporting an error.
+        attempted++
+        await this.adapter.events.put(event)
+      }
+    } catch (error) {
+      const rollbackFailures: string[] = []
+      for (let index = attempted - 1; index >= 0; index--) {
+        try {
+          const original = originals[index]
+          if (original) await this.adapter.events.put(original)
+          else await this.adapter.events.delete(events[index].id)
+        } catch {
+          rollbackFailures.push(events[index].id)
+        }
+      }
+      const detail = error instanceof Error ? error.message : String(error)
+      if (rollbackFailures.length) {
+        throw new Error(`Recurring event operation failed: ${detail}; rollback failed for IDs: ${rollbackFailures.join(', ')}`, { cause: error })
+      }
+      throw new Error(`Recurring event operation failed and was rolled back: ${detail}`, { cause: error })
+    }
   }
 
   async update(input: UpdateEventInput): Promise<CalendarEvent> {
@@ -125,6 +229,7 @@ export class EventRepository {
     const restored: CalendarEvent = {
       ...existing,
       deletedAt: undefined,
+      cancellationBatch: undefined,
       updatedAt: this.clock.now(),
     }
     await this.adapter.events.put(restored)
@@ -134,12 +239,16 @@ export class EventRepository {
   async bulkCreate(inputs: CreateEventInput[]): Promise<CalendarEvent[]> {
     if (inputs.length === 0) return []
     const now = this.clock.now()
-    const events: CalendarEvent[] = inputs.map((input) => ({
-      ...input,
-      id: this.idGen.generate(),
-      createdAt: now,
-      updatedAt: now,
-    }))
+    const events: CalendarEvent[] = inputs.map((input) => {
+      const { repeat, ...data } = input
+      void repeat
+      return {
+        ...data,
+        id: this.idGen.generate(),
+        createdAt: now,
+        updatedAt: now,
+      }
+    })
     await this.adapter.events.bulkPut(events)
     return events
   }

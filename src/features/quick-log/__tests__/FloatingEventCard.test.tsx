@@ -163,6 +163,124 @@ describe('FloatingEventCard', () => {
     }))
   })
 
+  it.each([
+    { label: '春季跳时', month: 2, day: 7 },
+    { label: '秋季回拨', month: 9, day: 31 },
+    { label: '月底跨年', month: 11, day: 31 },
+  ])('$label跨日保存保留次日本地钟面时间', async ({ month, day }) => {
+    const start = new Date(2026, month, day, 23).getTime()
+    const end = new Date(2026, month, day + 1, 8).getTime()
+    const { onSave } = renderCard({ defaultTimes: { start, end } })
+    fireEvent.change(screen.getByPlaceholderText('这段时间在做什么？'), { target: { value: '数学课' } })
+    fireEvent.change(screen.getByLabelText('重复'), { target: { value: 'weekly' } })
+    fireEvent.click(screen.getByRole('button', { name: '记录' }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+    const saved = onSave.mock.calls[0][0]
+    expect(saved.startTime).toBe(start)
+    expect(saved.endTime).toBe(end)
+    expect(new Date(saved.endTime).getHours()).toBe(8)
+    const offsetChange = new Date(end).getTimezoneOffset() - new Date(start).getTimezoneOffset()
+    expect(saved.endTime - saved.startTime).toBe((9 * 60 + offsetChange) * 60_000)
+    expect(saved.repeat).toEqual({ frequency: 'weekly', intervalWeeks: 1, weekdays: [new Date(start).getDay()], weekCount: 16 })
+  })
+
+  it('浮卡按可用高度限制并允许滚动以访问重复设置和保存按钮', () => {
+    renderCard()
+    const card = screen.getByRole('dialog')
+    expect(card.className).toContain('max-h-[var(--radix-popover-content-available-height)]')
+    expect(card.className).toContain('overflow-y-auto')
+  })
+
+  it('每周设置传入新建payload并保留分类和时间', async () => {
+    const { onSave, start, end } = renderCard()
+    fireEvent.change(screen.getByPlaceholderText('这段时间在做什么？'), { target: { value: '数学课' } })
+    fireEvent.click(screen.getByTitle(/Alt\+2/))
+    fireEvent.change(screen.getByLabelText('重复'), { target: { value: 'weekly' } })
+    fireEvent.change(screen.getByLabelText('每隔几周'), { target: { value: '2' } })
+    fireEvent.click(screen.getByRole('button', { name: '星期三' }))
+    fireEvent.change(screen.getByLabelText('重复范围（自然周）'), { target: { value: '12' } })
+    fireEvent.click(screen.getByRole('button', { name: '记录' }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+      title: '数学课', categoryId: 'sage', startTime: start, endTime: end,
+      repeat: { frequency: 'weekly', intervalWeeks: 2, weekdays: [1, 3], weekCount: 12 },
+    })))
+  })
+
+  it('同步ref拦截连续Enter，保存中禁用按钮，失败保留输入并可重试', async () => {
+    let rejectSave!: (reason: Error) => void
+    const onSave = vi.fn<Parameters<typeof FloatingEventCard>[0]['onSave']>()
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectSave = reject }))
+      .mockResolvedValue('saved')
+    const { onClose } = renderCard({ onSave })
+    const input = screen.getByPlaceholderText('这段时间在做什么？')
+    fireEvent.change(input, { target: { value: '数学课' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onSave).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: '记录' })).toBeDisabled()
+    rejectSave(new Error('磁盘空间不足'))
+    expect(await screen.findByText('磁盘空间不足')).toBeTruthy()
+    expect(input).toHaveValue('数学课')
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2))
+  })
+
+  it('空标题、空时间、空星期均有错误且不保存', () => {
+    const { onSave } = renderCard()
+    fireEvent.click(screen.getByRole('button', { name: '记录' }))
+    expect(screen.getByText('请输入标题')).toBeTruthy()
+    fireEvent.change(screen.getByPlaceholderText('这段时间在做什么？'), { target: { value: '数学课' } })
+    fireEvent.change(screen.getByLabelText('重复'), { target: { value: 'weekly' } })
+    fireEvent.click(screen.getByRole('button', { name: '星期一' }))
+    fireEvent.click(screen.getByRole('button', { name: '记录' }))
+    expect(screen.getAllByText('请至少选择一个星期几').length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole('button', { name: /6月22日 10:00/ }))
+    const times = document.querySelectorAll('input[type="time"]')
+    fireEvent.change(times[0], { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: '记录' }))
+    expect(screen.getByText('请设置开始时间')).toBeTruthy()
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
+  it.each(['午餐 牛肉面', '洗澡'])('切换成类型化记录%s隐藏且不传重复规则', async title => {
+    const { onSave } = renderCard()
+    fireEvent.change(screen.getByLabelText('重复'), { target: { value: 'weekly' } })
+    fireEvent.change(screen.getByPlaceholderText('这段时间在做什么？'), { target: { value: title } })
+    expect(screen.queryByLabelText('重复')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '记录' }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+    expect(onSave.mock.calls[0][0]).not.toHaveProperty('repeat')
+  })
+
+  it('关闭重复后不携带旧规则，普通事件默认也不带repeat', async () => {
+    const { onSave } = renderCard()
+    fireEvent.change(screen.getByLabelText('重复'), { target: { value: 'weekly' } })
+    fireEvent.change(screen.getByLabelText('重复'), { target: { value: 'none' } })
+    fireEvent.change(screen.getByPlaceholderText('这段时间在做什么？'), { target: { value: '数学课' } })
+    fireEvent.click(screen.getByRole('button', { name: '记录' }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+    expect(onSave.mock.calls[0][0]).not.toHaveProperty('repeat')
+  })
+
+  it('睡眠不显示重复设置', () => {
+    renderCard({ defaultColor: 'stone' })
+    expect(screen.queryByLabelText('重复')).toBeNull()
+  })
+
+  it('编辑系列明确仅当前事件，不传repeat', async () => {
+    const { onUpdate } = renderCard({ editingEvent: makeEvent({ recurrence: {
+      seriesId: 'series', frequency: 'weekly', intervalWeeks: 1, weekdays: [1], weekCount: 16,
+      occurrenceStartTime: new Date(2026, 5, 22, 9).getTime(),
+    } }) })
+    expect(screen.getByText('每周重复 · 编辑仅修改当前事件')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '从本周起取消重复' })).toBeTruthy()
+    expect(screen.queryByLabelText('重复')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(1))
+    expect(onUpdate.mock.calls[0][0]).not.toHaveProperty('repeat')
+  })
+
   // ── 输入即事件块：一句话里的时间直接变成块的起止 ──
 
   it('输入「9:00-10:30 写代码」按 Enter → 存成 9:00–10:30 的事件块', async () => {
@@ -341,6 +459,163 @@ describe('FloatingEventCard', () => {
     expect(screen.getByRole('button', { name: /调整醒来时间，当前 08:00/ })).toBeTruthy()
     expect(screen.getByText('8h00m')).toBeTruthy()
     expect(screen.getByText(/6月22日 00:00 – 08:00/)).toBeTruthy()
+  })
+
+  it.each([
+    ['小睡', 'nap'],
+    ['失眠', 'insomnia'],
+  ] as const)('新建%s默认 1 小时，来回切换后睡觉恢复 8 小时', async (label, sleepType) => {
+    const startTime = new Date(2026, 5, 22, 3, 30).getTime()
+    const { onSave } = renderCard({
+      defaultColor: 'stone',
+      existingEvents: [
+        makeEvent({ startTime: new Date(2026, 5, 21, 23).getTime(), endTime: startTime }),
+        makeEvent({ startTime: new Date(2026, 5, 22, 4).getTime(), endTime: new Date(2026, 5, 22, 5).getTime() }),
+      ],
+    })
+
+    expect(screen.getByText('8h00m')).toBeTruthy()
+    for (const nextLabel of [label, label === '小睡' ? '失眠' : '小睡', '睡觉', label]) {
+      fireEvent.click(screen.getByRole('button', { name: nextLabel }))
+      expect(screen.getByText(nextLabel === '睡觉' ? '8h00m' : '1h00m')).toBeTruthy()
+      expect(screen.getByRole('button', { name: /调整入睡时间，当前 03:30/ })).toBeTruthy()
+    }
+    fireEvent.click(screen.getByRole('button', { name: '记录' }))
+
+    const endTime = startTime + 60 * 60_000
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+      title: label, startTime, endTime,
+      typedData: expect.objectContaining({ sleepType, bedtime: startTime, wakeTime: endTime }),
+    })))
+  })
+
+  it.each(['小睡', '失眠'])('%s从最早空白跨到次日，切回睡觉保存 8 小时', async (label) => {
+    const startTime = new Date(2026, 5, 22, 23, 30).getTime()
+    const { onSave } = renderCard({
+      defaultColor: 'stone',
+      existingEvents: [makeEvent({ startTime: new Date(2026, 5, 22).getTime(), endTime: startTime })],
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: label }))
+    expect(screen.getByText('1h00m')).toBeTruthy()
+    expect(screen.getByText(/6月22日 23:30 – 6月23日 00:30/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '睡觉' }))
+    expect(screen.getByText('8h00m')).toBeTruthy()
+    expect(screen.getByText(/6月22日 23:30 – 6月23日 07:30/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '记录' }))
+
+    const endTime = new Date(2026, 5, 23, 7, 30).getTime()
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+      startTime, endTime,
+      typedData: expect.objectContaining({ sleepType: 'main', bedtime: startTime, wakeTime: endTime }),
+    })))
+  })
+
+  it.each([
+    ['小睡', 'nap'],
+    ['失眠', 'insomnia'],
+  ] as const)('end anchor 快速录入%s，切换时始终以醒来时间向前补记', async (label, sleepType) => {
+    const endTime = new Date(2026, 5, 23, 0, 30).getTime()
+    const { onSave } = renderCard({
+      defaultColor: 'stone', sleepAnchorRole: 'end',
+      defaultTimes: { start: endTime - 30 * 60_000, end: endTime },
+      existingEvents: [makeEvent({ startTime: new Date(2026, 5, 22).getTime(), endTime: new Date(2026, 5, 24).getTime() })],
+    })
+
+    for (const nextLabel of [label, '睡觉', label]) {
+      fireEvent.click(screen.getByRole('button', { name: nextLabel }))
+      expect(screen.getByText(nextLabel === '睡觉' ? '8h00m' : '1h00m')).toBeTruthy()
+      expect(screen.getByRole('button', { name: /调整醒来时间，当前 00:30/ })).toBeTruthy()
+      expect(screen.getByText(nextLabel === '睡觉'
+        ? /6月22日 16:30 – 6月23日 00:30/
+        : /6月22日 23:30 – 6月23日 00:30/)).toBeTruthy()
+    }
+    fireEvent.click(screen.getByRole('button', { name: '记录' }))
+
+    const startTime = new Date(2026, 5, 22, 23, 30).getTime()
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+      startTime, endTime,
+      typedData: expect.objectContaining({ sleepType, bedtime: startTime, wakeTime: endTime }),
+    })))
+  })
+
+  it.each(['小睡', '失眠'])('手动输入时间后，切换%s和睡觉不覆盖跨日区间', async (label) => {
+    const { onSave } = renderCard({ defaultColor: 'stone' })
+    fireEvent.click(screen.getByRole('button', { name: /6月22日 00:00 – 08:00/ }))
+    fireEvent.change(screen.getByDisplayValue('08:00'), { target: { value: '01:15' } })
+    fireEvent.change(screen.getByDisplayValue('00:00'), { target: { value: '23:45' } })
+
+    for (const nextLabel of [label, '睡觉', label]) {
+      fireEvent.click(screen.getByRole('button', { name: nextLabel }))
+      expect(screen.getByText('1h30m')).toBeTruthy()
+      expect(screen.getByText(/6月22日 23:45 – 6月23日 01:15/)).toBeTruthy()
+    }
+    fireEvent.click(screen.getByRole('button', { name: '记录' }))
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+      startTime: new Date(2026, 5, 22, 23, 45).getTime(),
+      endTime: new Date(2026, 5, 23, 1, 15).getTime(),
+    })))
+  })
+
+  it.each(['微调', '拖动', '时长快捷键'])('%s时间后，子类型来回切换保留手动结果', async (method) => {
+    const { onSave } = renderCard({ defaultColor: method === '时长快捷键' ? 'accent' : 'stone' })
+    let expectedEnd: number
+    if (method === '时长快捷键') {
+      fireEvent.click(screen.getByRole('button', { name: /6月22日 10:00 – 10:30/ }))
+      fireEvent.click(screen.getByRole('button', { name: '15分' }))
+      fireEvent.click(screen.getByTitle(/Alt\+6/))
+      expectedEnd = new Date(2026, 5, 22, 10, 15).getTime()
+    } else if (method === '微调') {
+      fireEvent.click(screen.getByRole('button', { name: '+15m' }))
+      expectedEnd = new Date(2026, 5, 22, 8, 15).getTime()
+    } else {
+      const band = document.querySelector('[data-sleep-band]') as HTMLElement
+      band.getBoundingClientRect = () => ({
+        x: 0, y: 0, left: 0, top: 0, right: 320, bottom: 28,
+        width: 320, height: 28, toJSON: () => ({}),
+      }) as DOMRect
+      fireEvent.pointerDown(screen.getByRole('button', { name: /调整醒来时间，当前 08:00/ }), { clientX: 210 })
+      fireEvent.pointerUp(window)
+      expectedEnd = new Date(2026, 5, 22, 8, 30).getTime()
+    }
+    const startTime = new Date(2026, 5, 22, method === '时长快捷键' ? 10 : 0).getTime()
+    for (const label of ['小睡', '失眠', '睡觉']) {
+      fireEvent.click(screen.getByRole('button', { name: label }))
+    }
+    fireEvent.click(screen.getByRole('button', { name: '记录' }))
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+      startTime, endTime: expectedEnd,
+      typedData: expect.objectContaining({ sleepType: 'main', bedtime: startTime, wakeTime: expectedEnd }),
+    })))
+  })
+
+  it.each(['main', 'nap', 'insomnia'] as const)('编辑已有 %s 记录时切换子类型保留原有跨日时间', async (sleepType) => {
+    const startTime = new Date(2026, 5, 22, 23, 15).getTime()
+    const endTime = new Date(2026, 5, 23, 2, 45).getTime()
+    const editingEvent = makeEvent({
+      title: sleepType === 'main' ? '睡觉' : sleepType === 'nap' ? '小睡' : '失眠',
+      color: 'stone', categoryId: 'stone', startTime, endTime, typedKey: 'sleep',
+      typedData: { type: 'sleep', sleepType, bedtime: startTime, wakeTime: endTime, quality: 4 },
+    })
+    const { onSave, onUpdate } = renderCard({
+      editingEvent, defaultTimes: { start: startTime, end: endTime }, sleepAnchorRole: 'end',
+    })
+
+    expect(screen.getByText('3h30m')).toBeTruthy()
+    for (const label of ['小睡', '失眠', '睡觉']) {
+      fireEvent.click(screen.getByRole('button', { name: label }))
+      expect(screen.getByText('3h30m')).toBeTruthy()
+      expect(screen.getByText(/6月22日 23:15 – 6月23日 02:45/)).toBeTruthy()
+    }
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      id: editingEvent.id, startTime, endTime,
+      typedData: expect.objectContaining({ sleepType: 'main', bedtime: startTime, wakeTime: endTime, quality: 4 }),
+    })))
+    expect(onSave).not.toHaveBeenCalled()
   })
 
   it('当天最早空白在 22:00 时，从 22:00 跨到次日 06:00', () => {

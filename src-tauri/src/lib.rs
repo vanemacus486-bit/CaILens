@@ -1,4 +1,6 @@
 mod fs_commands;
+mod desktop_settings;
+mod cli_commands;
 
 use tauri::{Emitter, Manager};
 use tauri_plugin_global_shortcut::{Builder, GlobalShortcutExt};
@@ -27,8 +29,21 @@ impl QuickCaptureState {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Read native settings before creating any WebView (including the main window).
+    let mut context = tauri::generate_context!();
+    let mut main_config = context.config().app.windows[0].clone();
+    context.config_mut().app.windows[0].create = false;
+    main_config.create = true;
+
     tauri::Builder::default()
-        .setup(|app| {
+        .setup(move |app| {
+            desktop_settings::initialize(app.handle()).map_err(std::io::Error::other)?;
+            #[cfg(target_os = "windows")]
+            {
+                main_config.additional_browser_args = Some(desktop_settings::browser_args(app.handle()));
+            }
+            tauri::WebviewWindowBuilder::from_config(app, &main_config)?.build()?;
+
             if cfg!(debug_assertions) {
                 app.handle().plugin(
                     tauri_plugin_log::Builder::default()
@@ -83,8 +98,13 @@ pub fn run() {
             fs_commands::watch_dir,
             fs_commands::stop_watching,
             open_settings_window,
+            desktop_settings::get_hardware_acceleration,
+            desktop_settings::set_hardware_acceleration,
+            cli_commands::cli_status,
+            cli_commands::cli_enable,
+            cli_commands::cli_disable,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running tauri application");
 }
 
@@ -128,11 +148,14 @@ fn toggle_quick_capture(
             w.set_focus().ok();
             w.set_always_on_top(true).ok();
         } else {
-            if let Ok(w) = tauri::WebviewWindowBuilder::new(
+            let builder = tauri::WebviewWindowBuilder::new(
                 app,
                 state.window_label,
                 tauri::WebviewUrl::App("/quick-capture".into()),
-            )
+            );
+            #[cfg(target_os = "windows")]
+            let builder = builder.additional_browser_args(&desktop_settings::browser_args(app));
+            if let Ok(w) = builder
             .title("")
             .inner_size(560.0, 88.0)
             .decorations(false)
@@ -186,12 +209,14 @@ async fn open_settings_window(app: tauri::AppHandle, tab: Option<String>) -> Res
         _ => "index.html#/settings-window".to_string(),
     };
 
-    tauri::WebviewWindowBuilder::new(
+    let builder = tauri::WebviewWindowBuilder::new(
         &app,
         SETTINGS_WINDOW_LABEL,
         tauri::WebviewUrl::App(url.into()),
-    )
-    .title("设置 · CaILens")
+    );
+    #[cfg(target_os = "windows")]
+    let builder = builder.additional_browser_args(&desktop_settings::browser_args(&app));
+    builder.title("设置 · CaILens")
     .inner_size(1040.0, 760.0)
     .min_inner_size(720.0, 520.0)
     .decorations(false)

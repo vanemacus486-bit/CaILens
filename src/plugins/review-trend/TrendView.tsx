@@ -30,7 +30,7 @@ function loadSelection(): CategoryId[] {
       const parsed: unknown = JSON.parse(raw)
       if (Array.isArray(parsed)) {
         const unique = [...new Set(parsed)] as CategoryId[]
-        const valid = unique.filter((v) => CATEGORY_IDS.includes(v))
+        const valid = unique.filter((v) => typeof v === 'string')
         if (valid.length > 0) return valid
       }
     }

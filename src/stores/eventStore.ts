@@ -2,6 +2,7 @@ import { addDays } from 'date-fns'
 import { create } from 'zustand'
 import { getEventRepo } from '@/data/getRepositories'
 import type { CalendarEvent, CreateEventInput, EventColor, UpdateEventInput } from '@/domain/event'
+import { isTypedEvent } from '@/domain/event'
 import type { CategoryId } from '@/domain/category'
 import { parseIcs, classifyEvent } from '@/domain/icsImport'
 import type { ImportResult, ImportedEvent } from '@/domain/icsImport'
@@ -52,6 +53,15 @@ function evictCache(): void {
 /** 请求序号守卫：后发起的加载若先返回，自动丢弃旧结果。 */
 let _weekLoadSeq = 0
 let _rangeLoadSeq = 0
+let _eventWriteSeq = 0
+
+/** 系列写入后，旧范围请求不能再把已取消的实例写回页面。 */
+function invalidatePendingEventLoads(): void {
+  clearEventCache()
+  ++_weekLoadSeq
+  ++_rangeLoadSeq
+  ++_eventWriteSeq
+}
 
 // 外部使用：watchdog 在文件系统变更后强制刷新
 export { clearEventCache }
@@ -77,6 +87,11 @@ interface EventState {
   deleteEvent: (id: string) => Promise<void>
   /** 撤销软删除：清除 deletedAt，保留原 id 并同步到已加载列表 */
   restoreEvent: (id: string) => Promise<void>
+  /** 从实例原计划所在自然周起，列出同系列的全部有效事件。 */
+  getSeriesFromWeek: (id: string) => Promise<CalendarEvent[]>
+  /** 按周取消整个系列的后续事件，返回实际取消的 ID 供整批撤销。 */
+  cancelSeriesFromWeek: (id: string) => Promise<string[]>
+  restoreEvents: (ids: string[]) => Promise<void>
   shiftCurrentWeek: (direction: -1 | 1) => Promise<void>
   importEvents: (icsText: string, categoryId: CategoryId) => Promise<ImportResult>
   importParsedEvents: (parsedEvents: ImportedEvent[], resolveCategory: (event: ImportedEvent, index: number) => CategoryId) => Promise<void>
@@ -150,14 +165,17 @@ export const useEventStore = create<EventState>()((set, get) => ({
   },
 
   loadAllEvents: async () => {
+    const writeSeq = _eventWriteSeq
     try {
       let allEvents = _eventCache.get(ALL_KEY)
       if (!allEvents) {
         allEvents = await getEventRepo().getByTimeRange(0, Date.now() + 365 * 24 * 60 * 60 * 1000)
+        if (writeSeq !== _eventWriteSeq) return
         _eventCache.set(ALL_KEY, allEvents)
       }
       set({ allEvents })
     } catch (err) {
+      if (writeSeq !== _eventWriteSeq) return
       // 补全失败不再静默：否则周视图/统计/自动补全全部表现为「空」
       const message = err instanceof Error ? err.message : '加载全部事件失败'
       set({ loadError: message })
@@ -168,36 +186,55 @@ export const useEventStore = create<EventState>()((set, get) => ({
   // 让当前周视图/复盘范围无感刷新为完整数据(不触发 loading 态)。
   reloadVisible: async () => {
     clearEventCache()
+    const writeSeq = _eventWriteSeq
+    const last = _lastRangeLoad
+    const weekSeq = _weekLoadSeq
+    const rangeSeq = _rangeLoadSeq
     try {
-      const last = _lastRangeLoad
       if (last?.kind === 'week') {
         const start = getDayStart(new Date(last.weekStart))
         const end = getDayStart(addDays(new Date(last.weekStart), 7))
         const events = await getEventRepo().getByTimeRange(start, end)
+        if (writeSeq !== _eventWriteSeq || weekSeq !== _weekLoadSeq || last !== _lastRangeLoad) return
         _eventCache.set(weekKey(start), events)
         set({ events })
       } else if (last?.kind === 'range') {
         const rangeEvents = await getEventRepo().getByTimeRange(last.start, last.end)
+        if (writeSeq !== _eventWriteSeq || rangeSeq !== _rangeLoadSeq || last !== _lastRangeLoad) return
         _eventCache.set(rangeKey(last.start, last.end), rangeEvents)
         set({ rangeEvents })
       }
       const allEvents = await getEventRepo().getByTimeRange(0, Date.now() + 365 * 24 * 60 * 60 * 1000)
+      if (writeSeq !== _eventWriteSeq) return
       _eventCache.set(ALL_KEY, allEvents)
       set({ allEvents })
     } catch (err) {
+      if (writeSeq !== _eventWriteSeq || last !== _lastRangeLoad) return
       const message = err instanceof Error ? err.message : '同步事件失败'
       set({ loadError: message })
     }
   },
 
   createEvent: async (input) => {
-    const event = await getEventRepo().create(input)
-    clearEventCache()
+    let created: CalendarEvent[]
+    try {
+      created = input.repeat
+        ? await getEventRepo().createRecurring(input, input.repeat)
+        : [await getEventRepo().create(input)]
+    } catch (error) {
+      if (input.repeat) await syncAfterSeriesFailure()
+      throw error
+    }
+    const event = created[0]
+    if (!event) throw new Error('No events were created')
+    invalidatePendingEventLoads()
     broadcastWrite('events')
-    set((state) => patchAll(state, (l) => [...l, event]))
+    set((state) => ({ ...patchAll(state, (l) => [...l, ...created]), isLoading: false, isFetching: false }))
 
-    // Auto-learn keyword from event title (delegated to use-case)
-    if (event.title && event.categoryId) {
+    // Auto-learn keyword from event title (delegated to use-case).
+    // 饮食 / 卫生 / 睡眠按类型归类，标题不是分类规则 —— 学了会让
+    // 「牛肉面」这类食物名混进庶务的关键词列表。
+    if (event.title && event.categoryId && !isTypedEvent(event)) {
       const catState = useCategoryStore.getState()
       await tryLearnAndReclassify(event.title, event.categoryId, {
         getCategories: () => catState.categories,
@@ -206,6 +243,10 @@ export const useEventStore = create<EventState>()((set, get) => ({
           if (cat) await catState.updateCategory(id, { name: cat.name, folders, weeklyBudget: cat.weeklyBudget })
         },
         reclassifyAllEvents: () => get().reclassifyAllEvents(),
+      }).catch((error: unknown) => {
+        // 事件已经落盘，关键词副作用失败不能让用户重试后再次创建整个系列。
+        const detail = error instanceof Error ? error.message : String(error)
+        useCategoryStore.setState({ error: `事件已保存，关键词学习失败：${detail}` })
       })
     }
 
@@ -215,13 +256,17 @@ export const useEventStore = create<EventState>()((set, get) => ({
   updateEvent: async (input) => {
     const prevEvent = get().events.find((e) => e.id === input.id)
     const event = await getEventRepo().update(input)
-    clearEventCache()
+    invalidatePendingEventLoads()
     broadcastWrite('events')
-    set((state) => patchAll(state, (l) => l.map((e) => (e.id === event.id ? event : e))))
+    set((state) => ({
+      ...patchAll(state, (l) => l.map((e) => (e.id === event.id ? event : e))),
+      isLoading: false,
+      isFetching: false,
+    }))
 
     // Auto-learn keyword when categoryId changes (delegated to use-case)
     const targetId = input.categoryId ?? input.color
-    if (targetId && event.title && prevEvent && prevEvent.categoryId !== targetId) {
+    if (targetId && event.title && prevEvent && prevEvent.categoryId !== targetId && !isTypedEvent(event)) {
       const catState = useCategoryStore.getState()
       await tryLearnAndReclassify(event.title, targetId, {
         getCategories: () => catState.categories,
@@ -238,21 +283,70 @@ export const useEventStore = create<EventState>()((set, get) => ({
 
   deleteEvent: async (id) => {
     await getEventRepo().delete(id)
-    clearEventCache()
+    invalidatePendingEventLoads()
     broadcastWrite('events')
-    set((state) => patchAll(state, (l) => l.filter((e) => e.id !== id)))
+    set((state) => ({
+      ...patchAll(state, (l) => l.filter((e) => e.id !== id)),
+      isLoading: false,
+      isFetching: false,
+    }))
   },
 
   restoreEvent: async (id) => {
     const restored = await getEventRepo().restore(id)
     if (!restored) return
-    clearEventCache()
+    invalidatePendingEventLoads()
     broadcastWrite('events')
     const insert = (l: CalendarEvent[]) =>
       l.some((e) => e.id === restored.id)
         ? l.map((e) => (e.id === restored.id ? restored : e))
         : [...l, restored].sort((a, b) => a.startTime - b.startTime)
-    set((state) => patchAll(state, insert))
+    set((state) => ({ ...patchAll(state, insert), isLoading: false, isFetching: false }))
+  },
+
+  getSeriesFromWeek: (id) => getEventRepo().getSeriesFromWeek(id),
+
+  cancelSeriesFromWeek: async (id) => {
+    let cancelled: CalendarEvent[]
+    try {
+      cancelled = await getEventRepo().deleteSeriesFromWeek(id)
+    } catch (error) {
+      await syncAfterSeriesFailure()
+      throw error
+    }
+    const ids = cancelled.map((event) => event.id)
+    const removed = new Set(ids)
+    invalidatePendingEventLoads()
+    broadcastWrite('events')
+    set((state) => ({
+      ...patchAll(state, (list) => list.filter((event) => !removed.has(event.id))),
+      isLoading: false,
+      isFetching: false,
+    }))
+    return ids
+  },
+
+  restoreEvents: async (ids) => {
+    if (ids.length === 0) return
+    let restored: CalendarEvent[]
+    try {
+      restored = await getEventRepo().restoreMany([...new Set(ids)])
+    } catch (error) {
+      await syncAfterSeriesFailure()
+      throw error
+    }
+    const restoredById = new Map(restored.map((event) => [event.id, event]))
+    invalidatePendingEventLoads()
+    broadcastWrite('events')
+    set((state) => ({
+      ...patchAll(state, (list) => {
+        const merged = new Map(list.map((event) => [event.id, event]))
+        for (const [id, event] of restoredById) merged.set(id, event)
+        return [...merged.values()].sort((a, b) => a.startTime - b.startTime)
+      }),
+      isLoading: false,
+      isFetching: false,
+    }))
   },
 
   shiftCurrentWeek: async (direction) => {
@@ -301,7 +395,9 @@ export const useEventStore = create<EventState>()((set, get) => ({
     const cached = _eventCache.get(key)
     if (cached) return cached
 
+    const writeSeq = _eventWriteSeq
     const events = await getEventRepo().getByTimeRange(start, end)
+    if (writeSeq !== _eventWriteSeq) return get().queryRange(start, end)
     _eventCache.set(key, events)
     evictCache()
     return events
@@ -365,6 +461,8 @@ export const useEventStore = create<EventState>()((set, get) => ({
 
     const updates: { id: string; color: EventColor; categoryId: CategoryId }[] = []
     for (const event of allEvents) {
+      // 类型化事件（饮食 / 卫生 / 睡眠）按类型归类，关键词不得改写它们
+      if (isTypedEvent(event)) continue
       const matched = classifyEvent(event.title, categories)
       if (matched && matched !== event.categoryId) {
         updates.push({ id: event.id, color: matched, categoryId: matched })
@@ -400,6 +498,36 @@ export const useEventStore = create<EventState>()((set, get) => ({
     }))
   },
 }))
+
+/** 磁盘补偿也可能失败；重新核对真实存储，不能沿用操作前的可见列表。 */
+async function syncAfterSeriesFailure(): Promise<void> {
+  invalidatePendingEventLoads()
+  broadcastWrite('events')
+  const writeSeq = _eventWriteSeq
+  const last = _lastRangeLoad
+  try {
+    const allEvents = await getEventRepo().getAll()
+    if (writeSeq !== _eventWriteSeq) return
+    const currentById = new Map(allEvents.map((event) => [event.id, event]))
+    const refreshKnown = (list: CalendarEvent[]) => list.flatMap((event) => {
+      const current = currentById.get(event.id)
+      return current ? [current] : []
+    })
+    const within = (start: number, end: number) => allEvents.filter((event) => event.startTime < end && event.endTime > start)
+    const state = useEventStore.getState()
+    const events = last === _lastRangeLoad && last?.kind === 'week'
+      ? within(getDayStart(new Date(last.weekStart)), getDayStart(addDays(new Date(last.weekStart), 7)))
+      : refreshKnown(state.events)
+    const rangeEvents = last === _lastRangeLoad && last?.kind === 'range'
+      ? within(last.start, last.end)
+      : refreshKnown(state.rangeEvents)
+    useEventStore.setState({ events, rangeEvents, allEvents, isLoading: false, isFetching: false })
+  } catch (error) {
+    if (writeSeq !== _eventWriteSeq) return
+    const detail = error instanceof Error ? error.message : String(error)
+    useEventStore.setState({ loadError: `无法核对重复事件的保存状态，请恢复存储后重试：${detail}`, isLoading: false, isFetching: false })
+  }
+}
 
 // ── 三数组同步辅助 ─────────────────────────────────────────
 //

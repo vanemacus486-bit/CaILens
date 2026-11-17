@@ -58,6 +58,12 @@ export interface PluginCard {
   navCount: number
   /** 贡献给其他域的子视图数（`domainViews`）。复盘五格就是靠它显示的。 */
   viewCount: number
+  /** 设置分区由插件声明的域归属派生，不按插件 id 猜测。 */
+  domainId?: string
+  domainLabel?: string
+  domainOrder?: number
+  /** 用户开关保持开启，但所属域已停用。 */
+  blockedBy?: string
 }
 
 /** 市场筛选状态：全部 / 只看已启用 / 只看已停用 */
@@ -76,7 +82,13 @@ export function buildPluginCards(
 ): PluginCard[] {
   return plugins.map((p) => {
     const override = overrides[p.id]
+    const domainId = p.domain?.id ?? p.domainViews?.[0]?.domainId
+    const owner = domainId ? plugins.find((candidate) => candidate.domain?.id === domainId) : undefined
+    const domain = owner?.domain
+    const blocked = !p.domain && owner && !(overrides[owner.id] ?? owner.defaultEnabled)
     return {
+      ...(domain ? { domainId, domainLabel: domain.label, domainOrder: domain.shortcutOrder } : {}),
+      ...(blocked ? { blockedBy: owner.name } : {}),
       id: p.id,
       name: p.name,
       description: p.description,
@@ -126,6 +138,19 @@ export function countPlugins(cards: readonly PluginCard[]): PluginCounts {
   let enabled = 0
   for (const card of cards) if (card.enabled) enabled += 1
   return { total: cards.length, enabled, disabled: cards.length - enabled }
+}
+
+/** 核心插件按已声明的域分区；无域模块保留在「其他」中。 */
+export function groupCorePluginCards(cards: readonly PluginCard[]) {
+  const domains = new Map<string, { id: string; label: string; order: number; cards: PluginCard[] }>()
+  for (const card of cards) {
+    const id = card.domainId ?? 'other'
+    if (!domains.has(id)) domains.set(id, {
+      id, label: card.domainLabel ?? '其他核心插件', order: card.domainOrder ?? Infinity, cards: [],
+    })
+    domains.get(id)!.cards.push(card)
+  }
+  return [...domains.values()].sort((a, b) => a.order - b.order)
 }
 
 /** 一个分组 + 它下面的卡片（已过滤）。 */

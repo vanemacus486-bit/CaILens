@@ -154,9 +154,9 @@ function Layout() {
       if (table === 'events') {
         schedule('events', () => { void useEventStore.getState().reloadVisible() })
       } else if (table === 'settings') {
-        schedule('settings', () => { void useAppSettingsStore.getState().loadSettings() })
+        schedule('settings', () => { fireAndForget(useAppSettingsStore.getState().loadSettings(true).then(() => useCategoryStore.getState().loadCategories()), 'sync settings') })
       } else if (table === 'categories') {
-        schedule('categories', () => { void useCategoryStore.getState().loadCategories() })
+        schedule('categories', () => { void useCategoryStore.getState().loadCategories(true) })
       } else if (table === 'profile') {
         schedule('profile', () => { void useProfileStore.getState().loadProfile() })
       }

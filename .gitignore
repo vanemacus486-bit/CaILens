@@ -98,3 +98,6 @@ cailens-run.*.txt
 android/build/
 android/assets/www/
 !android/res/mipmap-*/ic_launcher*.png
+
+# 本地版本快照（Alma 工作区快照目录）
+.alma-snapshots

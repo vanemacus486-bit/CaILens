@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { Fragment, useMemo } from 'react'
+import { CategoryPresetEditor, CategoryAppearanceEditor } from './CategoryPresetEditor'
 import { startOfWeek, addDays } from 'date-fns'
 import { fireAndForget } from '@/lib/fireAndForget'
 import { useAppSettingsStore } from '@/stores/settingsStore'
@@ -71,22 +72,26 @@ export function SettingsCategories() {
 
   return (
     <SettingsSection
-      anchor="core-plugins-categories"
-      title="分类"
-      description="每周 168 小时如何分配 · 管理关键词自动分类"
+      anchor="categories-budget"
+      title="每周预算"
+      description="每周 168 小时如何分配 · 普通事件按标题关键词归到这里"
     >
-      <BudgetBar categories={categories} />
-      {categories.map((cat) => (
+      <CategoryPresetEditor />
+      <BudgetBar categories={categories.filter((c) => !c.deletedAt)} />
+      {categories.filter((c) => !c.deletedAt).map((cat) => (
+        <Fragment key={cat.id}>
         <CategorySettingItem
           key={cat.id}
           category={cat}
           language={language}
-          trackedHours={trackedByCategory[cat.id]}
+          trackedHours={trackedByCategory[cat.id] ?? 0}
           onNameCommit={handleNameCommit}
           onBudgetChange={handleBudgetChange}
           onAddKeyword={handleAddKeyword}
           onRemoveKeyword={handleRemoveKeyword}
         />
+        <CategoryAppearanceEditor category={cat} />
+        </Fragment>
       ))}
     </SettingsSection>
   )

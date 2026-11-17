@@ -74,7 +74,7 @@ let mqlListenerRegistered = false
 interface AppSettingsState {
   settings: AppSettings
   isLoaded: boolean
-  loadSettings: () => Promise<void>
+  loadSettings: (refresh?: boolean) => Promise<void>
   setLanguage: (lang: AppLanguage) => Promise<void>
   setTheme: (theme: AppTheme) => Promise<void>
   setVisualStyle: (style: VisualStyle) => Promise<void>
@@ -114,7 +114,8 @@ export const useAppSettingsStore = create<AppSettingsState>()((set) => {
   settings: DEFAULT_SETTINGS,
   isLoaded: false,
 
-  loadSettings: async () => {
+  loadSettings: async (refresh = false) => {
+    if (refresh) await getSettingsRepo().refresh()
     let settings = await getSettingsRepo().get()
 
     const themeResult = await reconcileSlot(settings, {

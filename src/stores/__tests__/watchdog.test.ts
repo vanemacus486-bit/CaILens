@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   loadLists: vi.fn<() => Promise<void>>(),
   loadProjects: vi.fn<() => Promise<void>>(),
   reloadVisible: vi.fn<() => Promise<void>>(),
+  loadSettings: vi.fn<() => Promise<void>>(),
 }))
 
 vi.mock('../eventStore', () => ({
@@ -26,9 +27,14 @@ vi.mock('../projectStore', () => ({
   useProjectStore: { getState: () => ({ loadAll: mocks.loadProjects }) },
 }))
 
+vi.mock('../settingsStore', () => ({
+  useAppSettingsStore: { getState: () => ({ loadSettings: mocks.loadSettings }) },
+}))
+vi.mock('@/components/ui/snackbar', () => ({ showErrorSnackbar: vi.fn() }))
+
 import { startFsWatcher } from '../watchdog'
 
-const refreshers = ['loadTodos', 'loadLists', 'loadProjects', 'reloadVisible'] as const
+const refreshers = ['loadTodos', 'loadLists', 'loadProjects', 'reloadVisible', 'loadSettings'] as const
 
 beforeEach(() => {
   vi.resetAllMocks()

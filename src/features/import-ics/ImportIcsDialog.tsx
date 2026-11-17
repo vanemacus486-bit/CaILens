@@ -22,7 +22,6 @@ interface ImportIcsDialogProps {
 
 type Status = 'idle' | 'preview' | 'importing' | 'done'
 
-const CATEGORY_ORDER: CategoryId[] = ['accent', 'sage', 'sand', 'sky', 'rose', 'stone']
 
 export function ImportIcsDialog({ open, onOpenChange }: ImportIcsDialogProps) {
   const [status, setStatus] = useState<Status>('idle')
@@ -41,6 +40,7 @@ export function ImportIcsDialog({ open, onOpenChange }: ImportIcsDialogProps) {
   const searchInputRef = useRef<HTMLInputElement>(null)
 
   const categories = useCategoryStore((s) => s.categories)
+  const CATEGORY_ORDER = categories.filter((c) => !c.deletedAt).map((c) => c.id)
     const importParsedEvents = useEventStore((s) => s.importParsedEvents)
 
     // Build stable index lookup for individual event overrides
@@ -119,7 +119,7 @@ export function ImportIcsDialog({ open, onOpenChange }: ImportIcsDialogProps) {
       try {
         const result = parseIcs(text)
         setParseResult(result)
-        const catStubs = categories.map((c) => ({ id: c.id, folders: c.folders }))
+        const catStubs = categories.filter((c) => !c.deletedAt).map((c) => ({ id: c.id, folders: c.folders }))
         setGroups(aggregateByName(result.events, catStubs))
         setGroupAssignments(new Map())
         setSearchQuery('')
@@ -228,7 +228,7 @@ export function ImportIcsDialog({ open, onOpenChange }: ImportIcsDialogProps) {
     if (!parseResult || parseResult.events.length === 0) return
     setStatus('importing')
     try {
-      const catStubs = categories.map((c) => ({ id: c.id, folders: c.folders }))
+      const catStubs = categories.filter((c) => !c.deletedAt).map((c) => ({ id: c.id, folders: c.folders }))
       await importParsedEvents(parseResult.events, (event, index) => {
         if (individualOverrides.has(index)) return individualOverrides.get(index)!
         return groupAssignments.get(event.title || '') ?? classifyEvent(event.title, catStubs) ?? 'accent'

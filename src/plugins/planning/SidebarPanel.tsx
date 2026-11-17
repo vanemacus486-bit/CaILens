@@ -11,8 +11,7 @@ import { useCallback, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { CheckCircle, Edit3, Palette, Plus, Star, Trash2 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import type { CategoryId } from '@/domain/category'
-import { EVENT_COLOR_LABELS } from '@/domain/event'
+import { useCategoryStore } from '@/stores/categoryStore'
 import { useTodoListStore } from '@/stores/todoListStore'
 import { useTodoStore } from '@/stores/todoStore'
 import { DragSortableList } from '@/components/ui/DragSortableList'
@@ -37,7 +36,6 @@ import {
   AlertDialogCancel,
 } from '@/components/ui/alert-dialog'
 
-const CATEGORY_IDS: readonly CategoryId[] = ['accent', 'sage', 'sand', 'sky', 'rose', 'stone']
 
 const FILTERS: { id: 'all' | 'starred'; labelKey: TranslationKey; icon: LucideIcon }[] = [
   { id: 'all', labelKey: 'sidebar.allTasks', icon: CheckCircle },
@@ -46,6 +44,7 @@ const FILTERS: { id: 'all' | 'starred'; labelKey: TranslationKey; icon: LucideIc
 
 export function PlanningSidebarPanel() {
   const t = useT()
+  const categories = useCategoryStore((s) => s.categories)
   const [searchParams, setSearchParams] = useSearchParams()
 
   const lists = useTodoListStore((s) => s.lists)
@@ -162,10 +161,10 @@ export function PlanningSidebarPanel() {
                       <ContextMenuSubTrigger><Palette size={14} /><span>{t('sidebar.changeCategory')}</span></ContextMenuSubTrigger>
                       <ContextMenuSubContent className="w-auto p-2">
                         <div className="flex items-center gap-1.5">
-                          {CATEGORY_IDS.map((cid) => {
+                          {categories.filter((c) => !c.deletedAt).map(({ id: cid, name }) => {
                             const active = list.categoryId === cid
                             return (
-                              <ContextMenuItem key={cid} aria-label={EVENT_COLOR_LABELS[cid]}
+                              <ContextMenuItem key={cid} aria-label={name}
                                 onSelect={() => void changeListCategory(list.id, active ? null : cid)}
                                 className={`w-5 h-5 p-0 justify-center rounded-full border-2 transition-transform focus:scale-110 ${active ? 'border-text-primary scale-110' : 'border-transparent'}`}
                                 style={{ backgroundColor: `var(--event-${cid}-fill)` }} />)

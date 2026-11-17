@@ -7,6 +7,7 @@ import { SettingsInterface } from './SettingsInterface'
 import { SettingsData } from './SettingsData'
 import { SettingsShortcuts } from './SettingsShortcuts'
 import { SettingsCorePlugins } from './SettingsCorePlugins'
+import { SettingsCategoriesPage } from './SettingsCategoriesPage'
 import { SettingsThirdPartyPlugins } from './SettingsThirdPartyPlugins'
 /* 子页：不出现在侧栏，从父页进入（保留原有功能，不删除） */
 import { SettingsStorage } from './SettingsStoragePage'
@@ -25,6 +26,7 @@ export const TAB_CONTENT: Record<SettingsTab, FC> = {
   appearance: SettingsAppearance,
   interface: SettingsInterface,
   file: SettingsData,
+  categories: SettingsCategoriesPage,
   shortcuts: SettingsShortcuts,
   'core-plugins': SettingsCorePlugins,
   'third-party': SettingsThirdPartyPlugins,
