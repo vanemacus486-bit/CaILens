@@ -19,7 +19,7 @@
 | 插件契约与内置清单 | `src/plugins/types.ts` / `src/plugins/index.ts` |
 | 桌面端版本号 | `src-tauri/tauri.conf.json`（`version` 字段引用 `../package.json`，**单一真源**） |
 
-技术栈（版本见 `package.json`）：React + Vite + TypeScript(strict) + Zustand + Dexie + react-router-dom(HashRouter) + Vitest + lucide-react；桌面 Tauri v2，移动 Capacitor。
+技术栈（版本见 `package.json`）：React + Vite + TypeScript(strict) + Zustand + Dexie + react-router-dom(HashRouter) + Vitest + lucide-react；桌面 Tauri v2，Android 为 WebView 外壳（`android/`，不走 Capacitor / Gradle）。
 
 ## Commands
 
@@ -32,7 +32,7 @@ npm run test:watch   # vitest (watch)
 npm run preview      # vite preview
 npm run tauri:dev    # 桌面窗口 + 热更新（迭代期用这个，别每次重打 exe）
 npm run tauri:build  # ★重打桌面 .exe → release/CaILens.exe
-npm run android:build# cd android && gradlew assembleDebug && node ../scripts/copy-release.mjs android
+npm run android:build# 出 dist + 打 APK（aapt/javac/d8/apksigner，无 Gradle）
 ```
 
 **提交前自检：** `npm run lint; npm run test; npm run build`（PowerShell 用 `;` 顺序执行，**别写 `&&`** — PS 5.1 会报"`&&` 不是有效语句分隔符"，三条全跑不了。详见下方 Build 节）

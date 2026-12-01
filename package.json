@@ -44,7 +44,9 @@
     "cli": "node bin/cailens.js",
     "test:cli": "node --test bin/__tests__/*.test.js",
     "tauri:dev": "tauri dev",
-    "tauri:build": "npm run tauri build && node scripts/copy-release.mjs tauri"
+    "tauri:build": "npm run tauri build && node scripts/copy-release.mjs tauri",
+    "android:build": "npm run build && bash android/build.sh",
+    "android:apk": "bash android/build.sh"
   },
   "dependencies": {
     "@fontsource/inter": "^5.2.8",

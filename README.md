@@ -35,7 +35,7 @@ npx cailens open
 </div>
 
 > **版本来源：** GitHub 源码、npm 包与 Releases 桌面安装包分别发布，功能以各自版本为准。体验本仓库最新功能请从源码运行或构建；推送 GitHub 不会自动发布 npm 包。
-> **平台：** 只维护 Windows 桌面与 Web 两端，移动端（Capacitor / Android）已移除。
+> **平台：** Windows 桌面 + Web + Android。Android 是同一份前端的 WebView 外壳（`android/`），构建与限制见 [android/README.md](./android/README.md)。
 
 ---
 
@@ -196,7 +196,7 @@ use-cases/  ──→  domain/  ──→  data/  ──→  stores/  ──→ 
 - [ ] **图表深化** —— 更多关联维度、可自定义的复盘视图。
 - [ ] **第三方插件通道** —— 目前插件必须随应用一起编译（Tauri CSP 与 Capacitor WebView 都不允许运行时加载远程代码）。设置页已按「核心 / 第三方」分组预留位置，将来接外部插件只需补 `origin` 与 `PLUGIN_GROUPS`。
 - [ ] **端到端同步** —— 桌面 ↔ 移动的本地优先同步（仍坚持无中心服务器的隐私原则）。
-- [x] **专注桌面端** —— 已移除移动端（Capacitor / Android）代码，只维护 Windows 桌面与 Web。
+- [x] **Android 外壳** —— 同一份前端跑在 Android WebView 里，Web 与桌面共享全部业务代码（见 `android/`）。
 - [x] **应用内自动更新** —— 检查、下载、校验、安装、重启全流程。
 
 已完成的里程碑见 [CHANGELOG](./CHANGELOG.md)。
@@ -222,8 +222,21 @@ npm run dev          # 启动开发服务器（默认 http://localhost:5173）
 | `npm run lint` | ESLint |
 | `npm run tauri:dev` | 桌面窗口 + 热更新（迭代期用这个） |
 | `npm run tauri:build` | 重打 Windows 桌面 exe → `release/` |
+| `npm run android:build` | 出网页包 + 打 Android APK → `android/build/` |
 
 > **`npm run build` ≠ 出新版桌面程序。** 它只生成网页包；桌面 exe 是内嵌某次 `tauri:build` 时刻的 `dist/` 的冻结快照，必须用 `tauri:build` 重打，且重打前要先关掉正在运行的 App。
+
+---
+
+## Android
+
+手机版不引入 Capacitor 或 Tauri Android（两者都要 Rust/NDK/Gradle 的完整工具链），而是一层极薄的 WebView 外壳：`dist/` 装进 APK 的 assets，数据继续落在本机 IndexedDB。
+
+```bash
+npm run android:build   # 需要 JDK 17+ 与 Android SDK（android.jar）
+```
+
+产物在 `android/build/CaILens-<版本>-android.apk`。导出文件会写到手机 `下载/CaILens/`。细节、签名与已知限制见 [android/README.md](./android/README.md)。
 
 ---
 

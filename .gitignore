@@ -93,3 +93,8 @@ docs/screenshots/*.png
 
 # 本地运行日志
 cailens-run.*.txt
+
+# Android：构建产物与由 dist/ 派生的前端资源（图标是必需资源，单独放行）
+android/build/
+android/assets/www/
+!android/res/mipmap-*/ic_launcher*.png
