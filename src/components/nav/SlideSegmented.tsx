@@ -146,19 +146,19 @@ export function SlideSegmented<T extends string>({ items, value, onChange, expan
     }
   }, [pos, entry])
 
-  // 卸载时保存当前滑块屏幕位置，供下一处接力
-  useLayoutEffect(() => {
-    if (!shareKey) return
-    return () => {
-      const el = indicatorRef.current
-      if (el) {
-        const r = el.getBoundingClientRect()
-        sharedPillRects.set(shareKey, { left: r.left, width: r.width, time: Date.now() })
-      }
-    }
-  }, [shareKey])
-
   const shown = entry ?? pos
+  const hasIndicator = shown !== null
+
+  // 捕获已提交的实际节点；初次测量后滑块才挂载，不能在卸载时再读已清空的 ref。
+  useLayoutEffect(() => {
+    if (!shareKey || !hasIndicator) return
+    const el = indicatorRef.current
+    if (!el) return
+    return () => {
+      const r = el.getBoundingClientRect()
+      sharedPillRects.set(shareKey, { left: r.left, width: r.width, time: Date.now() })
+    }
+  }, [shareKey, hasIndicator])
 
   return (
     <div

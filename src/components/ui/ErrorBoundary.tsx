@@ -91,7 +91,7 @@ export class ErrorBoundary extends Component<Props, State> {
           className={
             compact
               ? 'inline-flex shrink-0 items-center gap-1 rounded-md border border-border-subtle px-2.5 py-1 font-sans text-xs text-text-secondary transition-colors duration-200 hover:bg-surface-raised cursor-pointer bg-transparent'
-              : 'inline-flex items-center justify-center gap-1.5 rounded-sm bg-accent text-white px-4 py-2 text-sm font-medium transition-colors duration-200 cursor-pointer'
+              : 'inline-flex items-center justify-center gap-1.5 rounded-sm bg-accent-solid text-accent-contrast px-4 py-2 text-sm font-medium transition-colors duration-200 cursor-pointer'
           }
         >
           <RotateCcw size={compact ? 12 : 14} strokeWidth={1.75} />

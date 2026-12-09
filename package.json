@@ -1,6 +1,6 @@
 {
   "name": "cailens",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "description": "本地优先的时间记录工具 — 记录你每一小时的去向",
   "license": "AGPL-3.0-or-later",
   "type": "module",
@@ -43,6 +43,7 @@
     "test:watch": "vitest",
     "cli": "node bin/cailens.js",
     "test:cli": "node --test bin/__tests__/*.test.js",
+    "test:release": "node --test scripts/release-artifacts.test.mjs",
     "tauri:dev": "tauri dev",
     "tauri:build": "npm run tauri build && node scripts/copy-release.mjs tauri",
     "android:build": "npm run build && bash android/build.sh",

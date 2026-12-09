@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CalendarEvent } from '@/domain/event'
 import {
   timeToMinuteAxis,
@@ -171,6 +171,7 @@ export function useEventDrag({
 
   // ── Per-drag 可变 ref（不触发 React 渲染）───────────────────
   const phaseRef = useRef<DragPhase>('idle')
+  const cleanupRef = useRef<(() => void) | null>(null)
   const startPointerRef = useRef({ x: 0, y: 0 })
   /** pointerTime - event.startTime 的毫秒偏移，拖拽全程不变 */
   const dragOffsetMsRef = useRef(0)
@@ -187,21 +188,24 @@ export function useEventDrag({
 
   // ── Latest-value refs（避免闭包过期）────────────────────────
   const eventRef = useRef(event)
-  eventRef.current = event
   const dateRangeRef = useRef(visibleDateRange)
-  dateRangeRef.current = visibleDateRange
   const onDragStartRef = useRef(onDragStart)
-  onDragStartRef.current = onDragStart
   const onCommitRef = useRef(onCommit)
-  onCommitRef.current = onCommit
   const onCancelRef = useRef(onCancel)
-  onCancelRef.current = onCancel
+  useLayoutEffect(() => {
+    eventRef.current = event
+    dateRangeRef.current = visibleDateRange
+    onDragStartRef.current = onDragStart
+    onCommitRef.current = onCommit
+    onCancelRef.current = onCancel
+  }, [event, visibleDateRange, onDragStart, onCommit, onCancel])
 
   // ── Pointer down ───────────────────────────────────────────
 
   const handlePointerDown = useCallback(
     (e: React.PointerEvent) => {
       if (e.button !== 0) return
+      cleanupRef.current?.()
 
       const grid = gridRef.current
       if (!grid) return
@@ -258,6 +262,7 @@ export function useEventDrag({
 
       // ── Cleanup ──────────────────────────────────────────
       const cleanup = () => {
+        cleanupRef.current = null
         document.removeEventListener('pointermove', onMove)
         document.removeEventListener('pointerup', onUp)
         document.removeEventListener('pointercancel', onCancel_)
@@ -380,6 +385,7 @@ export function useEventDrag({
         }
       }
 
+      cleanupRef.current = cleanup
       document.addEventListener('pointermove', onMove)
       document.addEventListener('pointerup', onUp)
       document.addEventListener('pointercancel', onCancel_)
@@ -393,6 +399,7 @@ export function useEventDrag({
   // 组件卸载时清理
   useEffect(
     () => () => {
+      cleanupRef.current?.()
       document.body.classList.remove('dragging-event')
       if (rafRef.current) cancelAnimationFrame(rafRef.current)
     },

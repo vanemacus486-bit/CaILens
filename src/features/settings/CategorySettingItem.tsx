@@ -98,7 +98,7 @@ export function CategorySettingItem({
   return (
     <div
       data-settings-item={`category-${category.id}`}
-      className="scroll-mt-4 transition-colors duration-200 hover:bg-surface-sunken/30"
+      className="scroll-mt-4 transition-colors duration-200 hover:bg-surface-hover/30"
     >
       {/* ── Main row: name + description + controls ── */}
       <div className="px-5 py-4 flex items-center gap-4">
@@ -150,7 +150,7 @@ export function CategorySettingItem({
           ) : (
             <button
               onClick={handleBudgetClick}
-              className="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg text-xs font-mono text-text-secondary hover:text-text-primary bg-transparent hover:bg-surface-sunken transition-colors duration-150 cursor-pointer border-none"
+              className="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg text-xs font-mono text-text-secondary hover:text-text-primary bg-transparent hover:bg-surface-hover transition-colors duration-150 cursor-pointer border-none"
               title={translate('category.editBudget', language)}
             >
               <span className="font-medium text-text-primary">{category.weeklyBudget}</span>
@@ -205,7 +205,7 @@ export function CategorySettingItem({
                         'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-sans transition-all duration-200',
                         isRemoving
                           ? 'opacity-40 bg-color-text-danger/10'
-                          : 'text-text-secondary bg-surface-sunken',
+                          : 'text-text-secondary bg-surface-hover',
                       )}
                     >
                       {kw}

@@ -70,6 +70,8 @@ export { clearEventCache }
 
 interface EventState {
   events: CalendarEvent[]
+  /** Identifies the week that events belongs to while a new week is loading. */
+  loadedWeekStart: number | null
   rangeEvents: CalendarEvent[]
   allEvents: CalendarEvent[]
   /** 首次加载/切换周时 true（此时显示转圈）；后续缓存 miss 的重加载走 isFetching */
@@ -102,6 +104,7 @@ interface EventState {
 
 export const useEventStore = create<EventState>()((set, get) => ({
   events: [],
+  loadedWeekStart: null,
   rangeEvents: [],
   allEvents: [],
   isLoading: true,
@@ -119,7 +122,7 @@ export const useEventStore = create<EventState>()((set, get) => ({
       // 缓存命中：无须 loading，直接返回
       const cached = _eventCache.get(key)
       if (cached) {
-        set({ events: cached, isLoading: false, loadError: null })
+        set({ events: cached, loadedWeekStart: weekStart.getTime(), isLoading: false, isFetching: false, loadError: null })
         return
       }
 
@@ -130,7 +133,7 @@ export const useEventStore = create<EventState>()((set, get) => ({
 
       _eventCache.set(key, events)
       evictCache()
-      set({ events, isLoading: false, isFetching: false, loadError: null })
+      set({ events, loadedWeekStart: weekStart.getTime(), isLoading: false, isFetching: false, loadError: null })
     } catch (err) {
       if (seq !== _weekLoadSeq) return
       const message = err instanceof Error ? err.message : 'Failed to load events'

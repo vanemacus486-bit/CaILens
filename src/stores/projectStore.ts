@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { showErrorSnackbar } from '@/components/ui/snackbar'
 import type { Project, CreateProjectInput, UpdateProjectInput } from '@/domain/project'
 import { sortProjects } from '@/domain/project'
 import type { Todo } from '@/domain/todo'
@@ -329,14 +330,23 @@ export const useProjectStore = create<ProjectState>()((set, get) => ({
     }))
 
     // 后台写入 DB（用户无感知）
-    await todoRepo.bulkPut(updated).catch(() => {
-      // 写入失败时从 DB 恢复
-      todoRepo.getByProject(pid).then((fresh) => {
+    try {
+      await todoRepo.bulkPut(updated)
+    } catch (error) {
+      console.error('[projectStore] 保存待办排序失败', error)
+      showErrorSnackbar('待办排序未保存，请重试')
+      // 等待回滚；二次读盘失败也必须收敛，不产生游离的 Promise。
+      try {
+        const fresh = await todoRepo.getByProject(pid)
         set((state) => ({
           todosByProject: { ...state.todosByProject, [pid]: fresh },
         }))
-      })
-    })
+      } catch (reloadError) {
+        console.error('[projectStore] 恢复待办排序失败', reloadError)
+        set({ error: reloadError instanceof Error ? reloadError.message : '恢复待办排序失败' })
+        showErrorSnackbar('待办排序恢复失败，请重新加载')
+      }
+    }
   },
 
   // ── Project-level daily repeat ──

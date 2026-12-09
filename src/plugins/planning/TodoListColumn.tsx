@@ -6,6 +6,7 @@
  */
 
 import { useState, useMemo, useCallback } from 'react'
+import { fireAndForget } from '@/lib/fireAndForget'
 import { useTodoStore } from '@/stores/todoStore'
 import { useTodoListStore } from '@/stores/todoListStore'
 import type { Todo } from '@/domain/todo'
@@ -138,18 +139,18 @@ export function TodoListColumn({ listId, now }: TodoListColumnProps) {
                 todo={todo}
                 now={now}
                 sortMode={sortMode}
-                onReorder={(draggedId, targetId, pos) => reorderTodo(draggedId, targetId, pos, listId)}
-                onToggle={toggleComplete}
+                onReorder={(draggedId, targetId, pos) => fireAndForget(reorderTodo(draggedId, targetId, pos, listId), '调整任务顺序')}
+                onToggle={(id) => fireAndForget(toggleComplete(id), '切换任务状态')}
                 lists={lists}
-                onUpdate={handleUpdate}
-                onDelete={deleteTodo}
-                onMoveToList={handleMoveToList}
+                onUpdate={(id, patch) => fireAndForget(handleUpdate(id, patch), '更新任务')}
+                onDelete={(id) => fireAndForget(deleteTodo(id), '删除任务')}
+                onMoveToList={(id, targetListId) => fireAndForget(handleMoveToList(id, targetListId), '移动任务')}
               />
             ))}
           </div>
         )}
         <AddTaskComposer open={composerOpen} onOpenChange={setComposerOpen} onSave={handleAddTask} focusNonce={composerFocusNonce} />
-        <CompletedSection todos={doneTodos} onToggle={toggleComplete} />
+        <CompletedSection todos={doneTodos} onToggle={(id) => fireAndForget(toggleComplete(id), '切换任务状态')} />
       </div>
     </div>
   )

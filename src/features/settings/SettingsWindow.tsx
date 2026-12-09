@@ -31,6 +31,7 @@ import { useCategoryStore } from '@/stores/categoryStore'
 import { useProfileStore } from '@/stores/profileStore'
 import { subscribeCrossWindowWrites } from '@/lib/crossWindowSync'
 import { fireAndForget } from '@/lib/fireAndForget'
+import { SnackbarHost, showErrorSnackbar } from '@/components/ui/snackbar'
 import { isTauriDesktop } from '@/lib/platform'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { WindowControls } from '@/components/nav/WindowControls'
@@ -47,7 +48,7 @@ export function SettingsWindow() {
   // ── 数据层 bootstrap（本窗口独立于主窗口的启动流程） ──────────────
   useEffect(() => {
     let cancelled = false
-    ;(async () => {
+    void (async () => {
       try {
         const adapter = await getAdapter()
         initRepositories(adapter)
@@ -59,6 +60,7 @@ export function SettingsWindow() {
       } catch (e) {
         // 不吞异常：初始化失败时页面会停在空骨架，控制台必须留下原因
         console.error('[SettingsWindow] 初始化失败', e)
+        if (!cancelled) showErrorSnackbar('设置初始化失败，请重新打开设置窗口')
       }
       if (!cancelled) setReady(true)
     })()
@@ -69,8 +71,8 @@ export function SettingsWindow() {
   useEffect(() => {
     return subscribeCrossWindowWrites((table) => {
       if (table === 'settings') fireAndForget(useAppSettingsStore.getState().loadSettings(true).then(() => useCategoryStore.getState().loadCategories()), 'sync settings')
-      else if (table === 'categories') void useCategoryStore.getState().loadCategories(true)
-      else if (table === 'profile') void useProfileStore.getState().loadProfile()
+      else if (table === 'categories') fireAndForget(useCategoryStore.getState().loadCategories(true), '同步分类')
+      else if (table === 'profile') fireAndForget(useProfileStore.getState().loadProfile(), '同步档案')
     })
   }, [])
 
@@ -90,13 +92,16 @@ export function SettingsWindow() {
 
     if (!isTauriDesktop()) return
     let unlisten: (() => void) | undefined
-    import('@tauri-apps/api/event')
+    let disposed = false
+    fireAndForget(import('@tauri-apps/api/event')
       .then(({ listen }) => listen<string>('settings:set-tab', (e) => {
         useUIStore.getState().setActiveSettingsTab(e.payload as SettingsTab)
       }))
-      .then((u) => { unlisten = u })
-      .catch(() => {})
-    return () => unlisten?.()
+      .then((u) => {
+        if (disposed) u()
+        else unlisten = u
+      }), '监听设置页切换')
+    return () => { disposed = true; unlisten?.() }
   }, [])
 
   // 窗口标题（任务栏 / Alt+Tab 里显示的就是它）
@@ -113,7 +118,7 @@ export function SettingsWindow() {
       if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) return
       if (!isTauriDesktop()) return
       e.preventDefault()
-      getCurrentWindow().close().catch(() => {})
+      fireAndForget(getCurrentWindow().close(), '关闭设置窗口')
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
@@ -145,6 +150,7 @@ export function SettingsWindow() {
           </div>
         )}
       </div>
+      <SnackbarHost />
     </div>
   )
 }

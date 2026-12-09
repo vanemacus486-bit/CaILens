@@ -276,8 +276,8 @@ export function SettingsNav({
                       className={cn(
                         'flex w-full cursor-pointer items-center gap-2 rounded-lg border-none px-2.5 py-1.5 text-left transition-colors duration-150',
                         active
-                          ? 'bg-surface-sunken text-text-primary'
-                          : 'text-text-secondary hover:bg-surface-sunken/60 hover:text-text-primary',
+                          ? 'bg-surface-hover text-text-primary'
+                          : 'text-text-secondary hover:bg-surface-hover/60 hover:text-text-primary',
                       )}
                     >
                       <span className="min-w-0 flex-1 truncate font-sans text-sm">
@@ -315,8 +315,8 @@ export function SettingsNav({
                       className={cn(
                         'flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-none px-2.5 py-1.5 text-left transition-colors duration-150',
                         active
-                          ? 'bg-surface-sunken text-text-primary'
-                          : 'text-text-secondary hover:bg-surface-sunken/60 hover:text-text-primary',
+                          ? 'bg-surface-hover text-text-primary'
+                          : 'text-text-secondary hover:bg-surface-hover/60 hover:text-text-primary',
                       )}
                     >
                       <Icon

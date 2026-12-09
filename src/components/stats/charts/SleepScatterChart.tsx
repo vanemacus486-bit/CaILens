@@ -1,4 +1,5 @@
-﻿import { useMemo, useState, useCallback, useEffect } from 'react'
+import './SleepScatterChart.css'
+import { useMemo, useState, useCallback } from 'react'
 import { ComposedChart, XAxis, YAxis, CartesianGrid, ResponsiveContainer, Customized, usePlotArea } from 'recharts'
 import type { CalendarEvent } from '@/domain/event'
 /* ── Types ─────────────────────────────────────────────────── */
@@ -143,6 +144,12 @@ function SleepMarks({
 
   return (
     <g>
+      {Y_TICKS.filter((_, index) => index % 2 === 0).map((minutes) => (
+        <g key={minutes}>
+          <line x1={px} x2={px + pw} y1={yOf(minutes)} y2={yOf(minutes)} stroke="var(--line)" strokeDasharray="3 4" />
+          <text data-sleep-time-tick="1" x={px - 8} y={yOf(minutes)} textAnchor="end" dominantBaseline="middle" fill="var(--ink-2)" fontSize={10} style={{ fontFamily: 'var(--font-mono)' }}>{tickLabel(minutes)}</text>
+        </g>
+      ))}
       {/* Average bed/wake reference lines. The value is labeled just past the
           right edge of the plot — outside the data area — so it never sits
           on top of a dot. */}
@@ -221,9 +228,8 @@ interface SleepScatterChartProps {
 export function SleepScatterChart({ rangeEvents, anchorDate: anchorDateProp, viewMode, onViewModeChange: _ovmc }: SleepScatterChartProps) {
   void _ovmc
   const isCompact = typeof window !== 'undefined' && window.innerWidth < 720
-  // Memoized so the sleepEvents → allNights → viewNights chain keeps a stable
-  // identity across renders (a bare Date.now() recomputes every render and churns it).
-  const cutoff = useMemo(() => Date.now() - 365 * 86_400_000, [])
+  // Keep the one-year cutoff stable for this mounted chart.
+  const [cutoff] = useState(() => Date.now() - 365 * 86_400_000)
 
   /* ════════════════════════════════════════════════
      Step 1 — Filter sleep events
@@ -277,12 +283,8 @@ export function SleepScatterChart({ rangeEvents, anchorDate: anchorDateProp, vie
      Step 3 — View state
      ════════════════════════════════════════════════ */
 
-  const [anchorDate, setAnchorDate] = useState(() => anchorDateProp ?? (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); })())
-
-  // 外部 anchorDate 变化时同步内部状态
-  useEffect(() => {
-    if (anchorDateProp !== undefined) setAnchorDate(anchorDateProp)
-  }, [anchorDateProp])
+  const [defaultAnchorDate] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })
+  const anchorDate = anchorDateProp ?? defaultAnchorDate
 
   // Hover/tap readout (replaces recharts' <Tooltip>, which never fires here
   // because the chart registers no graphical series for it to attach to).
@@ -413,12 +415,6 @@ export function SleepScatterChart({ rangeEvents, anchorDate: anchorDateProp, vie
 
   return (
     <div className="sleep-root">
-      <style>{SLEEP_CSS}</style>
-      <style>{`
-        .sleep-chart-container .recharts-cartesian-axis-tick text {
-          fill: var(--ink-2) !important;
-        }
-      `}</style>
 
       {/* ── Empty state ─────────────────────────────── */}
       {viewNights.length === 0 ? (
@@ -427,7 +423,7 @@ export function SleepScatterChart({ rangeEvents, anchorDate: anchorDateProp, vie
         <>
           {/* ── Chart ─────────────────────────────── */}
           <div className="sleep-chart-container">
-            <ResponsiveContainer width="100%" height={360}>
+            <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={viewNights} margin={{ top: 8, right: isCompact ? 70 : 100, left: 0, bottom: 8 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={true} syncWithTicks={true} />
 
@@ -449,8 +445,7 @@ export function SleepScatterChart({ rangeEvents, anchorDate: anchorDateProp, vie
                 <YAxis
                   domain={[1080, 2280]}
                   reversed={true}
-                  tickFormatter={tickLabel}
-                  tick={{ fontSize: 11, fontFamily: 'var(--font-mono)' }}
+                  tick={false}
                   tickLine={false}
                   axisLine={false}
                   width={44}
@@ -534,34 +529,6 @@ export function SleepScatterChart({ rangeEvents, anchorDate: anchorDateProp, vie
             </span>
           </div>
 
-          {/* ── Stats bar ───────────────────────────── */}
-          {stats && (
-            <div className={`sleep-stats-bar${isCompact ? ' sleep-stats-compact' : ''}`}>
-              <div className="sleep-stat">
-                <div className="sleep-stat-label">{'时 长'}</div>
-                <div className="sleep-stat-value">{fmtDuration(stats.avgDuration)}</div>
-                <div className="sleep-stat-detail">{'平均'}</div>
-              </div>
-              <div className="sleep-stat">
-                <div className="sleep-stat-label">{'就 寝'}</div>
-                <div className="sleep-stat-value">{fmtHour(stats.avgBed)}</div>
-                <div className="sleep-stat-detail">{'平均就寝'}</div>
-              </div>
-              <div className="sleep-stat">
-                <div className="sleep-stat-label">{'起 床'}</div>
-                <div className="sleep-stat-value">{fmtHour(stats.avgWake)}</div>
-                <div className="sleep-stat-detail">{'平均起床'}</div>
-              </div>
-              <div className="sleep-stat">
-                <div className="sleep-stat-label">{'天 数'}</div>
-                <div className="sleep-stat-value">
-                  {stats.n}<span className="sleep-stat-unit">{'晚'}</span>
-                </div>
-                <div className="sleep-stat-detail">{viewMode === 'month' ? '月' : viewMode === 'quarter' ? '季' : '年'}</div>
-              </div>
-            </div>
-          )}
-
         </>
       )}
     </div>
@@ -569,108 +536,3 @@ export function SleepScatterChart({ rangeEvents, anchorDate: anchorDateProp, vie
 }
 
 /* ── Scoped CSS ─────────────────────────────────────────── */
-
-const SLEEP_CSS = `
-.sleep-root {
-  width: 100%;
-  max-width: 1100px;
-  margin: 0 auto;
-  font-family: 'Source Serif 4', 'Noto Serif SC', serif;
-  color: var(--heatmap-ink-1);
-  padding-top: 8px;
-}
-
-/* ── Chart container ─────────────────────── */
-.sleep-chart-container {
-  margin-top: 28px;
-  position: relative;
-}
-
-/* ── Legend ──────────────────────────────── */
-.sleep-legend {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  margin-top: 12px;
-  font-family: 'Source Serif 4', 'Noto Serif SC', serif;
-  font-size: 12px;
-  color: var(--heatmap-ink-3);
-}
-.sleep-legend-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.sleep-legend-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-/* ── Stats bar ───────────────────────────── */
-.sleep-stats-bar {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  border-top: 1px solid var(--heatmap-rule);
-  border-bottom: 1px solid var(--heatmap-rule);
-  margin-top: 28px;
-}
-.sleep-stats-compact {
-  grid-template-columns: repeat(2, 1fr);
-}
-.sleep-stat {
-  padding: 24px 20px;
-  border-right: 1px solid var(--heatmap-rule);
-}
-.sleep-stat:last-child {
-  border-right: none;
-}
-.sleep-stats-compact .sleep-stat:nth-child(even) {
-  border-right: none;
-}
-.sleep-stat-label {
-  font-family: 'Noto Serif SC', serif;
-  font-size: 11px;
-  color: var(--heatmap-ink-3);
-  letter-spacing: 0.4em;
-  margin-bottom: 8px;
-}
-.sleep-stat-value {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 28px;
-  font-weight: 400;
-  color: var(--heatmap-ink-1);
-  line-height: 1.1;
-  margin-bottom: 6px;
-}
-.sleep-stat-unit {
-  font-size: 14px;
-  color: var(--heatmap-ink-2);
-  margin-left: 2px;
-}
-.sleep-stat-detail {
-  font-family: 'Source Serif 4', 'Noto Serif SC', serif;
-  font-size: 11px;
-  color: var(--heatmap-ink-3);
-}
-
-/* ── Empty ───────────────────────────────── */
-.sleep-empty {
-  font-family: 'Noto Serif SC', serif;
-  font-size: 14px;
-  color: var(--heatmap-ink-3);
-  font-style: italic;
-  margin-top: 40px;
-}
-
-/* ── Responsive ──────────────────────────── */
-@media (max-width: 719px) {
-  .sleep-stat-value {
-    font-size: 22px;
-  }
-  .sleep-stat {
-    padding: 18px 14px;
-  }
-}
-`

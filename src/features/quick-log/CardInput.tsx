@@ -40,6 +40,11 @@ export function CardInput({
 }: CardInputProps) {
   const localRef = useRef<HTMLInputElement>(null)
   const ref = inputRef ?? localRef
+  // 候选值只留在输入框内，确认后再上报，避免父组件切模式卸载输入框。
+  const composingRef = useRef(false)
+  const committedCompositionRef = useRef<string | null>(null)
+  const [compositionValue, setCompositionValue] = useState<string | null>(null)
+  const displayValue = compositionValue ?? value
 
   // 已输入文字的像素宽度 → 幽灵后缀的起始位置（同字体同字号测量）
   const measureRef = useRef<HTMLSpanElement>(null)
@@ -49,9 +54,9 @@ export function CardInput({
   useLayoutEffect(() => {
     setTypedWidth(measureRef.current?.offsetWidth ?? 0)
     setScrollLeft(ref.current?.scrollLeft ?? 0)
-  }, [value, ref])
+  }, [displayValue, ref])
 
-  const showGhost = ghostSuffix.length > 0
+  const showGhost = compositionValue === null && ghostSuffix.length > 0
 
   return (
     <div
@@ -80,15 +85,40 @@ export function CardInput({
         aria-hidden="true"
         className="pointer-events-none invisible absolute left-0 top-0 whitespace-pre font-serif text-lg"
       >
-        {value}
+        {displayValue}
       </span>
 
       <input
         id={id}
         ref={ref}
         type="text"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
+        value={displayValue}
+        onCompositionStart={(e) => {
+          composingRef.current = true
+          committedCompositionRef.current = null
+          setCompositionValue(e.currentTarget.value)
+        }}
+        onCompositionEnd={(e) => {
+          const nextValue = e.currentTarget.value
+          composingRef.current = false
+          committedCompositionRef.current = nextValue
+          setCompositionValue(null)
+          onChange(nextValue)
+        }}
+        onChange={(e) => {
+          const nextValue = e.target.value
+          if (composingRef.current) {
+            setCompositionValue(nextValue)
+            return
+          }
+          // compositionend 后可能还有最终 change，同一提交只通知一次。
+          if (committedCompositionRef.current === nextValue) {
+            committedCompositionRef.current = null
+            return
+          }
+          committedCompositionRef.current = null
+          onChange(nextValue)
+        }}
         onKeyDown={onKeyDown}
         onScroll={(e) => setScrollLeft(e.currentTarget.scrollLeft)}
         placeholder={showGhost ? '' : placeholder}

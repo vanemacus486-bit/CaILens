@@ -5,7 +5,7 @@
  * 1. 从已保存城市列表选取
  * 2. 或自定义输入地点名
  */
-import { useState, useCallback } from 'react'
+import { useState, useRef, useCallback } from 'react'
 import { useLocationStore } from '@/stores/locationStore'
 import { useT } from '@/i18n/useT'
 import { MapPin, X } from 'lucide-react'
@@ -31,14 +31,22 @@ export function DayLocationPickerDialog({
 
   const [customName, setCustomName] = useState(initialName ?? '')
   const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
+  const [error, setError] = useState<string | null>(null)
 
   const handlePickCity = useCallback(
     async (cityName: string, cityIndex: number) => {
+      if (savingRef.current) return
+      savingRef.current = true
       setSaving(true)
+      setError(null)
       try {
         await setDayLocation(date, cityName, cityIndex)
         onClose()
+      } catch (e) {
+        setError(e instanceof Error ? e.message : '保存位置失败，请重试')
       } finally {
+        savingRef.current = false
         setSaving(false)
       }
     },
@@ -47,12 +55,17 @@ export function DayLocationPickerDialog({
 
   const handleConfirmCustom = useCallback(async () => {
     const name = customName.trim()
-    if (!name) return
+    if (!name || savingRef.current) return
+    savingRef.current = true
     setSaving(true)
+    setError(null)
     try {
       await setDayLocation(date, name)
       onClose()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '保存位置失败，请重试')
     } finally {
+      savingRef.current = false
       setSaving(false)
     }
   }, [customName, date, setDayLocation, onClose])
@@ -60,7 +73,8 @@ export function DayLocationPickerDialog({
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       if (e.key === 'Enter' && customName.trim()) {
-        handleConfirmCustom()
+        e.preventDefault()
+        void handleConfirmCustom()
       }
       if (e.key === 'Escape') {
         onClose()
@@ -91,6 +105,8 @@ export function DayLocationPickerDialog({
             <X size={16} strokeWidth={1.75} />
           </button>
         </div>
+
+        {error && <p role="alert" className="px-4 py-2 text-xs text-color-text-danger">{error}</p>}
 
         {/* Saved cities list */}
         {savedCities.length > 0 && (
@@ -159,8 +175,8 @@ export function DayLocationPickerDialog({
               disabled={!customName.trim() || saving}
               className={[
                 'px-3 py-1.5 rounded-md text-xs font-sans font-medium',
-                'bg-accent text-white border-none cursor-pointer',
-                'hover:bg-accent/90 transition-colors duration-150',
+                'bg-accent-solid text-accent-contrast border-none cursor-pointer',
+                'hover:bg-accent-solid-hover transition-colors duration-150',
                 !customName.trim() || saving ? 'opacity-50 pointer-events-none' : '',
               ].join(' ')}
             >

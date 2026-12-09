@@ -9,6 +9,7 @@
  */
 
 import { useMemo } from 'react'
+import { fireAndForget } from '@/lib/fireAndForget'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   CalendarDays,
@@ -115,7 +116,7 @@ export function useDomainNav() {
 
   const handleModeChange = (id: string) => {
     const target = navItems.find((item) => item.id === id)
-    if (target) navigate(target.to)
+    if (target) fireAndForget(Promise.resolve(navigate(target.to)), '切换视图')
   }
 
   return { activeMode, navItems, handleModeChange, shortcutHints }

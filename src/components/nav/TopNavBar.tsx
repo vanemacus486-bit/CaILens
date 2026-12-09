@@ -35,7 +35,7 @@ export function TopNavBar() {
 
         <button
           onClick={() => useUIStore.getState().setCommandPaletteOpen(true)}
-          className="w-8 h-8 flex items-center justify-center rounded-md text-text-tertiary hover:text-text-primary hover:bg-surface-sunken cursor-pointer transition-colors duration-200"
+          className="w-8 h-8 flex items-center justify-center rounded-md text-text-tertiary hover:text-text-primary hover:bg-surface-hover cursor-pointer transition-colors duration-200"
           aria-label="Search"
         >
           <Search size={15} strokeWidth={1.75} />

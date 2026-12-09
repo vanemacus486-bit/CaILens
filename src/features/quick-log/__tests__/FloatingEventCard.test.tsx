@@ -187,8 +187,8 @@ describe('FloatingEventCard', () => {
   it('浮卡按可用高度限制并允许滚动以访问重复设置和保存按钮', () => {
     renderCard()
     const card = screen.getByRole('dialog')
-    expect(card.className).toContain('max-h-[var(--radix-popover-content-available-height)]')
-    expect(card.className).toContain('overflow-y-auto')
+    expect(card.style.maxHeight).toBe('var(--radix-popover-content-available-height, calc(100dvh - 32px))')
+    expect(card.style.overflowY).toBe('auto')
   })
 
   it('每周设置传入新建payload并保留分类和时间', async () => {
@@ -261,6 +261,189 @@ describe('FloatingEventCard', () => {
     fireEvent.click(screen.getByRole('button', { name: '记录' }))
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
     expect(onSave.mock.calls[0][0]).not.toHaveProperty('repeat')
+  })
+
+  it.each([
+    ['睡眠', '睡觉', 'main', 8],
+    ['睡觉', '睡觉', 'main', 8],
+    ['小睡', '小睡', 'nap', 1],
+    ['失眠', '失眠', 'insomnia', 1],
+  ] as const)('输入“%s”立即进入睡眠并选中对应类型，保存保持一致', async (keyword, label, sleepType, hours) => {
+    const { onSave, onClose } = renderCard()
+    fireEvent.change(screen.getByLabelText('重复'), { target: { value: 'weekly' } })
+    fireEvent.change(screen.getByPlaceholderText('这段时间在做什么？'), { target: { value: ` ${keyword} ` } })
+
+    expect(screen.getByRole('button', { name: label }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByText(`${hours}h00m`)).toBeTruthy()
+    expect(screen.queryByLabelText('重复')).toBeNull()
+    expect(screen.queryByPlaceholderText('这段时间在做什么？')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '记录' }))
+
+    const startTime = new Date(2026, 5, 22).getTime()
+    const endTime = startTime + hours * 60 * 60_000
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+      title: label, categoryId: 'stone', color: 'stone', typedKey: 'sleep', startTime, endTime,
+      typedData: expect.objectContaining({ type: 'sleep', sleepType, bedtime: startTime, wakeTime: endTime }),
+    })))
+    expect(onSave.mock.calls[0][0]).not.toHaveProperty('repeat')
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['睡眠', '睡觉', 'main'],
+    ['睡觉', '睡觉', 'main'],
+    ['小睡', '小睡', 'nap'],
+    ['失眠', '失眠', 'insomnia'],
+  ] as const)('中文组合输入“%s”确认前不切模式，确认后才能记录', async (keyword, label, sleepType) => {
+    const { onSave, onClose } = renderCard()
+    const input = screen.getByPlaceholderText('这段时间在做什么？')
+    input.focus()
+    fireEvent.compositionStart(input)
+    fireEvent.change(input, { target: { value: keyword } })
+    expect(input).toBeInTheDocument()
+    expect(input).toHaveFocus()
+    expect(screen.queryByRole('button', { name: label })).toBeNull()
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })
+    expect(onSave).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+
+    fireEvent.compositionEnd(input, { data: keyword })
+    // 部分浏览器在 compositionend 后还有一次最终 input/change。
+    fireEvent.change(input, { target: { value: keyword } })
+    expect(screen.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'true')
+    const card = screen.getByRole('dialog')
+    expect(card).toHaveFocus()
+    fireEvent.keyDown(document.activeElement!, { key: 'Enter', keyCode: 229 })
+    expect(onSave).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.keyDown(document.activeElement!, { key: 'Enter' })
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+      title: label, typedKey: 'sleep', typedData: expect.objectContaining({ sleepType }),
+    }))
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+  })
+
+  it('组合输入确认睡眠后再手动改类型，延迟最终 change 不覆盖选择', async () => {
+    const { onSave } = renderCard()
+    const input = screen.getByPlaceholderText('这段时间在做什么？')
+    fireEvent.compositionStart(input)
+    fireEvent.change(input, { target: { value: '小睡' } })
+    fireEvent.compositionEnd(input, { data: '小睡' })
+    fireEvent.click(screen.getByRole('button', { name: '睡觉' }))
+    fireEvent.change(input, { target: { value: '小睡' } })
+    expect(screen.getByRole('button', { name: '睡觉' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: '记录' }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+      typedData: expect.objectContaining({ sleepType: 'main' }),
+    })))
+  })
+
+  it('饮食输入选词 Enter/Escape 不保存关闭，普通 Enter 仍保存', async () => {
+    const { onSave, onClose } = renderCard()
+    fireEvent.click(screen.getByRole('button', { name: '记录吃了什么' }))
+    const input = screen.getByPlaceholderText('牛肉面 鸡蛋…')
+    fireEvent.compositionStart(input)
+    fireEvent.change(input, { target: { value: '牛肉面' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(onSave).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.compositionEnd(input, { data: '牛肉面' })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+      title: '牛肉面', typedKey: 'meal',
+    })))
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+  })
+
+  it('饮食普通 Escape 先返回输入态，再次 Escape 仅关闭一次', () => {
+    const { onClose } = renderCard()
+    fireEvent.click(screen.getByRole('button', { name: '记录吃了什么' }))
+    fireEvent.keyDown(screen.getByPlaceholderText('牛肉面 鸡蛋…'), { key: 'Escape' })
+    expect(onClose).not.toHaveBeenCalled()
+    const input = screen.getByPlaceholderText('做了哪些杂务？')
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('候选词一度命中睡眠但最终提交其他标题时不被自动分类抢走', () => {
+    renderCard()
+    const input = screen.getByPlaceholderText('这段时间在做什么？')
+    fireEvent.compositionStart(input)
+    fireEvent.change(input, { target: { value: '睡觉' } })
+    expect(input).toBeInTheDocument()
+    fireEvent.change(input, { target: { value: '数学课' } })
+    fireEvent.compositionEnd(input, { data: '数学课' })
+    expect(screen.getByDisplayValue('数学课')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '睡觉' })).toBeNull()
+  })
+
+  it.each([
+    { isComposing: true },
+    { keyCode: 229 },
+  ])('原生组合标记 %o 下 Enter/Escape 不保存也不关闭', (flags) => {
+    const { onSave, onClose } = renderCard()
+    const input = screen.getByPlaceholderText('这段时间在做什么？')
+    fireEvent.change(input, { target: { value: '数学课' } })
+    fireEvent.keyDown(input, { key: 'Enter', ...flags })
+    fireEvent.keyDown(input, { key: 'Escape', ...flags })
+    expect(onSave).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('组合输入期间无原生标记的 Escape 也不关闭 Radix 浮卡，结束后 Escape 正常关闭', () => {
+    const { onClose } = renderCard()
+    const input = screen.getByPlaceholderText('这段时间在做什么？')
+    fireEvent.compositionStart(input)
+    fireEvent.change(input, { target: { value: 'shuimian' } })
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.compositionEnd(input, { data: '' })
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['睡眠报告', '小睡计划', '失眠研究'])('普通标题“%s”不误切睡眠模式', async (title) => {
+    const { onSave } = renderCard()
+    fireEvent.change(screen.getByPlaceholderText('这段时间在做什么？'), { target: { value: title } })
+    expect(screen.queryByRole('button', { name: '睡觉' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '记录' }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ title, typedKey: null })))
+  })
+
+  it('手动选过其他分类后，输入睡眠关键词仍切换对应类型', () => {
+    renderCard()
+    fireEvent.click(screen.getByTitle(/Alt\+5/))
+    fireEvent.change(screen.getByPlaceholderText('怎么放松的？'), { target: { value: '小睡' } })
+    expect(screen.getByRole('button', { name: '小睡' }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('先手动调整时间再输入睡眠关键词，保存保留手动时间', async () => {
+    const { onSave, start } = renderCard()
+    fireEvent.click(screen.getByRole('button', { name: /6月22日 10:00 – 10:30/ }))
+    fireEvent.click(screen.getByRole('button', { name: '15分' }))
+    fireEvent.change(screen.getByPlaceholderText('这段时间在做什么？'), { target: { value: '失眠' } })
+    expect(screen.getByText('15m')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '记录' }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+      startTime: start, endTime: start + 15 * 60_000,
+      typedData: expect.objectContaining({ sleepType: 'insomnia' }),
+    })))
+  })
+
+  it('关键词进入睡眠后可手动改选类型，保存不被原关键词覆盖', async () => {
+    const { onSave } = renderCard()
+    fireEvent.change(screen.getByPlaceholderText('这段时间在做什么？'), { target: { value: '小睡' } })
+    fireEvent.click(screen.getByRole('button', { name: '睡觉' }))
+    expect(screen.getByRole('button', { name: '睡觉' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByText('8h00m')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '记录' }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+      title: '睡觉', typedKey: 'sleep', typedData: expect.objectContaining({ sleepType: 'main' }),
+    })))
   })
 
   it('睡眠不显示重复设置', () => {

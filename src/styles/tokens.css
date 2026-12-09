@@ -41,10 +41,12 @@
   --header-h: 52px;   /* 顶栏高度，唯一来源 */
   --icon-btn: 32px;   /* 图标按钮边长 */
 
-  /* ── 纸 ── */
-  --paper: #F2EEE3;
-  --surface: #FAF7EF;
-  --surface-raised: #FFFDF7;
+  /* ── 纸 ──
+     注意：surface 层级（--surface-base/-raised/-sunken/-hover/-overlay）
+     只由 src/index.css 定义。这里再写一份会因「同特异性 + 后加载」而在
+     深色模式下把 .dark 的值顶回浅色（旧版 --surface-raised 就是这么打架的）。 */
+  --paper: var(--surface-base);
+  --surface: var(--surface-raised);
   /* ── 墨 ── */
   --ink: #2B2620;
   --ink-2: #6A6354;
@@ -105,25 +107,25 @@
 }
 
 /* ══════════════════════════════════════════════════════════════
-   深色模式 — 与 src/index.css 的 .dark（中性暖炭）保持一致
+   深色模式 — 只做「旧名 → 新名」映射，不再各写一份 hex。
+   index.css 的 .dark 是唯一事实源；这里写死颜色就会随主题改动漂移
+   （旧版正是这样：--surface-raised 一边 #000000，另一边另一套炭色）。
    ══════════════════════════════════════════════════════════════ */
 .dark {
-  --paper: #2A2722;
-  --surface: #322E28;
-  --surface-raised: #000000;
-  --ink: #ECE7DD;
-  --ink-2: #B5ADA0;
-  --ink-3: #8C8478;
-  --line: #46413A;
-  --line-strong: #565045;
-  --accent: #DE9270;
-  --accent-soft: #3A2C22;
-  --cat-major: #E0966F;   --cat-major-bg: var(--surface);
-  --cat-minor: #9DBE93;   --cat-minor-bg: var(--surface);
-  --cat-chore: #CDB87C;   --cat-chore-bg: var(--surface);
-  --cat-growth: #94AEBC;  --cat-growth-bg: var(--surface);
-  --cat-leisure: #D09AA0; --cat-leisure-bg: var(--surface);
-  --cat-sleep: #ADA89F;   --cat-sleep-bg: var(--surface);
+  --paper: var(--surface-base);
+  --surface: var(--surface-raised);
+  --ink: var(--text-primary);
+  --ink-2: var(--text-secondary);
+  --ink-3: var(--text-tertiary);
+  --line: var(--border-subtle);
+  --line-strong: var(--border-default);
+  --accent-soft: var(--accent-light);
+  --cat-major: var(--event-accent-fill);   --cat-major-bg: var(--event-accent-bg);
+  --cat-minor: var(--event-sage-fill);     --cat-minor-bg: var(--event-sage-bg);
+  --cat-chore: var(--event-sand-fill);     --cat-chore-bg: var(--event-sand-bg);
+  --cat-growth: var(--event-sky-fill);     --cat-growth-bg: var(--event-sky-bg);
+  --cat-leisure: var(--event-rose-fill);   --cat-leisure-bg: var(--event-rose-bg);
+  --cat-sleep: var(--event-stone-fill);    --cat-sleep-bg: var(--event-stone-bg);
 
   --tag-diet-protein: #ef8259;
   --tag-diet-staple: #dcad58;
@@ -148,43 +150,23 @@
   --tag-period-night: #ad7cad;
 
   /* ══ 纸皮肤（录入卡 A 版）— 深色下退成暖炭，不保留纸黄 ══ */
-  --paper-card-bg: #2E2A23;
-  --paper-card-edge: #46413A;
-  --paper-card-rule: rgba(70, 65, 58, 0.7);
-  --paper-card-ink: #ECE7DD;
-  --paper-card-ink-2: #B5ADA0;
-  --paper-card-ink-3: #8C8478;
-  --paper-card-ink-4: #6A6354;
-  --paper-card-accent: #9DBE93;
-  --paper-card-lit: #3A352C;
+  --paper-card-bg: var(--surface-raised);
+  --paper-card-edge: var(--border-subtle);
+  --paper-card-rule: color-mix(in srgb, var(--border-default) 70%, transparent);
+  --paper-card-ink: var(--text-primary);
+  --paper-card-ink-2: var(--text-secondary);
+  --paper-card-ink-3: var(--text-tertiary);
+  --paper-card-ink-4: var(--text-quaternary);
+  --paper-card-accent: var(--event-sage-fill);
+  --paper-card-lit: var(--surface-overlay);
 }
 
 /* ══════════════════════════════════════════════════════════════
-   视觉风格 — 只保留两套
-   ────────────────────────────────────────────────────────────
-   每块同时覆盖 index.css 体系（--surface-* / --accent*）与
-   tokens.css 体系（--paper / --ink* / --line*），保证两套消费者同步。
-   事件分类色 --event-* / --cat-* 语义色不动。
+   视觉风格 — 只剩 graphite 一套，且颜色全部由 index.css 的
+   :root / .dark 提供。这里刻意不再声明任何颜色：
+   旧版 [data-style="graphite"] / .dark[data-style="graphite"] 与
+   index.css 各写一份 hex，深色那张还写着 #000000，正是"卡片比背景还黑"
+   的直接来源。
    ══════════════════════════════════════════════════════════════ */
-
-/* ── Graphite 石墨（默认暖纸） ── */
-[data-style="graphite"] {
-  --surface-base: #F1EBE0; --surface-raised: #FBFAF6; --surface-sunken: #F4F1E9;
-  --border-subtle: #e2ddd5; --border-default: #ccc7be;
-  --grid-line: rgba(0,0,0,0.15); --grid-line-date-sep: rgba(0,0,0,0.22);
-  --accent: #c47a5a; --accent-hover: #b16e50; --accent-light: #eee0d6; --time-line: #c47a5a;
-  --paper: #F2EEE3; --surface: #FAF7EF;
-  --ink: #2B2620; --ink-2: #6A6354; --ink-3: #A39B87;
-  --line: #E2DBC9; --line-strong: #C8BFA8; --accent-soft: #F2DDD2;
-}
-.dark[data-style="graphite"] {
-  --surface-base: #2A2722; --surface-raised: #000000; --surface-sunken: #211E1A;
-  --border-subtle: #46413A; --border-default: #565045;
-  --grid-line: rgba(240,230,215,0.08); --grid-line-date-sep: rgba(240,230,215,0.13);
-  --accent: #DE9270; --accent-hover: #E8A07E; --accent-light: #3A2C22; --time-line: #DE9270;
-  --paper: #2A2722; --surface: #322E28;
-  --ink: #ECE7DD; --ink-2: #B5ADA0; --ink-3: #8C8478;
-  --line: #46413A; --line-strong: #565045; --accent-soft: #3A2C22;
-}
 
 

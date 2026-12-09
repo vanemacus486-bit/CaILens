@@ -7,9 +7,11 @@ export default {
     extend: {
       colors: {
         surface: {
-          base:   'var(--surface-base)',
-          raised: 'var(--surface-raised)',
-          sunken: 'var(--surface-sunken)',
+          base:    'var(--surface-base)',
+          raised:  'var(--surface-raised)',
+          sunken:  'var(--surface-sunken)',
+          hover:   'var(--surface-hover)',
+          overlay: 'var(--surface-overlay)',
         },
         border: {
           subtle:  'var(--border-subtle)',
@@ -27,6 +29,11 @@ export default {
           DEFAULT: 'var(--accent)',
           hover:   'var(--accent-hover)',
           light:   'var(--accent-light)',
+          // 实心按钮底与它的反色文字：深色下 accent 只适合当文字/线条，
+          // 拿它铺满按钮再压白字对比度不够，所以单独一档。
+          solid:   'var(--accent-solid)',
+          'solid-hover': 'var(--accent-solid-hover)',
+          contrast: 'var(--accent-contrast)',
         },
         'event-accent-bg':   'var(--event-accent-bg)',
         'event-accent-text': 'var(--event-accent-text)',

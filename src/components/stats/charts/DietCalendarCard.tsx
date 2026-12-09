@@ -1,3 +1,4 @@
+import './DietCalendarCard.css'
 /**
  * # DietCalendarCard — 饮食时刻图
  *
@@ -91,18 +92,9 @@ export function DietCalendarCard({ rangeEvents, anchorDate: anchorDateProp }: Pr
   // ── 渲染 ──────────────────────────────────────────────
   return (
     <div className="dcc-root">
-      <style>{DCC_CSS}</style>
       <WeekTimeAxis days={dietDays} />
     </div>
   )
 }
 
 // ── Scoped CSS ──────────────────────────────────────────────
-
-const DCC_CSS = `
-.dcc-root {
-  width: 100%;
-  font-family: 'Source Serif 4', 'Noto Serif SC', serif;
-  color: var(--heatmap-ink-1);
-}
-`

@@ -26,6 +26,8 @@ export default defineConfig([
     '.backup/',
     '.backup-nav/',
     '.tmp/',
+    '.alma/**',
+    '.alma-snapshots/**',
     'src.backup-*/',
     '.dsh-backup-*/',
     'design-preview/',

@@ -103,7 +103,7 @@ export function PlanningSidebarPanel() {
             <button key={id} type="button" onClick={() => setTodoFilter(id)}
               className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm cursor-pointer border-none transition-all duration-200 ease-out font-sans leading-none ${
                 selected
-                  ? 'bg-accent text-white font-medium'
+                  ? 'bg-accent-solid text-accent-contrast font-medium'
                   : 'text-text-secondary hover:text-text-primary hover:bg-black/5 dark:hover:bg-white/8'
               }`}>
               <Icon size={16} strokeWidth={1.75} className={selected ? 'text-white' : 'text-text-tertiary'} />
@@ -134,7 +134,7 @@ export function PlanningSidebarPanel() {
                         checked ? 'text-text-primary font-medium' : 'text-text-tertiary'}
                         hover:text-text-primary hover:bg-black/5 dark:hover:bg-white/8`}>
                       <div className={`w-4 h-4 rounded border-2 flex items-center justify-center shrink-0 transition-colors ${
-                        checked ? 'bg-accent border-accent text-white' : 'border-text-tertiary/40'}`}>
+                        checked ? 'bg-accent-solid border-accent-solid text-accent-contrast' : 'border-text-tertiary/40'}`}>
                         {checked && (
                           <svg viewBox="0 0 12 12" className="w-2.5 h-2.5 fill-current">
                             <path d="M3 6l2 2 4-4" stroke="currentColor" strokeWidth="1.5" fill="none" />
@@ -213,7 +213,7 @@ export function PlanningSidebarPanel() {
           <AlertDialogTitle>{t('sidebar.deleteList')}</AlertDialogTitle>
           <AlertDialogDescription>{t('sidebar.deleteListDesc')}</AlertDialogDescription>
           <div className="flex justify-end gap-2 mt-4">
-            <AlertDialogCancel className="px-3 py-1.5 text-sm font-sans rounded-lg border border-border-subtle text-text-secondary hover:bg-surface-sunken transition-colors">
+            <AlertDialogCancel className="px-3 py-1.5 text-sm font-sans rounded-lg border border-border-subtle text-text-secondary hover:bg-surface-hover transition-colors">
               {t('common.cancel')}</AlertDialogCancel>
             <AlertDialogAction onClick={() => void confirmDelete()}
               className="px-3 py-1.5 text-sm font-sans rounded-lg bg-danger text-white hover:bg-danger/80 transition-colors">

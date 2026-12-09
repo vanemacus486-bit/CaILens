@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 
 /** Minimum Y movement (px) before pending → resizing. */
 const RESIZE_THRESHOLD = 8
@@ -81,21 +81,24 @@ export function useDragToResize({
   const originalStartRef  = useRef(originalStartTime)
   const originalEndRef    = useRef(originalEndTime)
   const columnDateRef     = useRef(columnDate)
-  originalStartRef.current = originalStartTime
-  originalEndRef.current   = originalEndTime
-  columnDateRef.current    = columnDate
 
   const onResizeStartRef  = useRef(onResizeStart)
   const onResizeEndRef    = useRef(onResizeEnd)
   const onResizeCancelRef = useRef(onResizeCancel)
-  onResizeStartRef.current  = onResizeStart
-  onResizeEndRef.current    = onResizeEnd
-  onResizeCancelRef.current = onResizeCancel
+  useLayoutEffect(() => {
+    originalStartRef.current = originalStartTime
+    originalEndRef.current = originalEndTime
+    columnDateRef.current = columnDate
+    onResizeStartRef.current = onResizeStart
+    onResizeEndRef.current = onResizeEnd
+    onResizeCancelRef.current = onResizeCancel
+  }, [originalStartTime, originalEndTime, columnDate, onResizeStart, onResizeEnd, onResizeCancel])
 
   // ── Per-resize state ─────────────────────────────────────
 
   type ResizeState = 'idle' | 'pending' | 'resizing'
   const resizeStateRef     = useRef<ResizeState>('idle')
+  const cleanupRef = useRef<(() => void) | null>(null)
   const startPointerYRef   = useRef(0)
   const indicatorRef       = useRef<HTMLDivElement | null>(null)
   /** Grid-level ghost for cross-midnight overflow (single div, re-created on each frame). */
@@ -116,10 +119,10 @@ export function useDragToResize({
    * starting from 00:00, with height proportional to the overflow.
    * Removes the ghost when snappedMin ≤ MINUTES_PER_DAY.
    */
-  function renderGridGhost(
+  const renderGridGhost = useCallback((
     snappedMin: number,
     endTime: number,
-  ) {
+  ) => {
     // Clean up previous ghost (same or different position)
     gridGhostRef.current?.remove()
     gridGhostRef.current = null
@@ -197,12 +200,13 @@ export function useDragToResize({
 
     grid.appendChild(ghost)
     gridGhostRef.current = ghost
-  }
+  }, [gridRef, eventBlockRef])
 
   // ── Main handler ─────────────────────────────────────────
 
   const handlePointerDown = useCallback((e: React.PointerEvent) => {
     if (e.button !== 0) return
+    cleanupRef.current?.()
 
     resizeStateRef.current   = 'pending'
     startPointerYRef.current = e.clientY
@@ -272,6 +276,7 @@ export function useDragToResize({
     }
 
     const cleanup = () => {
+      cleanupRef.current = null
       document.removeEventListener('pointermove',   onMove)
       document.removeEventListener('pointerup',     onUp)
       document.removeEventListener('pointercancel', onCancel)
@@ -322,6 +327,7 @@ export function useDragToResize({
       }
     }
 
+    cleanupRef.current = cleanup
     document.addEventListener('pointermove',   onMove)
     document.addEventListener('pointerup',     onUp)
     document.addEventListener('pointercancel', onCancel)
@@ -329,10 +335,11 @@ export function useDragToResize({
 
     // Prevent bubbling to the event block's drag handler and to any ContextMenu.
     e.stopPropagation()
-  }, [eventBlockRef, gridRef])
+  }, [eventBlockRef, renderGridGhost])
 
   // Safety: clean up if the component unmounts while a resize is in progress.
   useEffect(() => () => {
+    cleanupRef.current?.()
     indicatorRef.current?.remove()
     indicatorRef.current = null
     gridGhostRef.current?.remove()

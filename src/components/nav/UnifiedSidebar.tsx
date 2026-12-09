@@ -9,6 +9,7 @@
 import { PluginDomainPanel } from '@/plugins/PluginSidebar'
 import { PluginNav } from '@/plugins/PluginNav'
 import { useRef, useState, useEffect, useCallback } from 'react'
+import { fireAndForget } from '@/lib/fireAndForget'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import {
   ChevronLeft,
@@ -119,14 +120,16 @@ function MarkDot({ color }: { color?: EventColor | null }) {
 function DayMarkEditor({
   day, existingMarks, onSave, onUpdate, onDelete, onClose, t,
 }: {
-  day: Date; existingMarks: DayMark[]; onSave: (label: string, color?: EventColor | null) => void
-  onUpdate: (mark: DayMark) => void; onDelete: (id: string) => void; onClose: () => void
+  day: Date; existingMarks: DayMark[]; onSave: (label: string, color?: EventColor | null) => Promise<void>
+  onUpdate: (mark: DayMark) => Promise<void>; onDelete: (id: string) => Promise<void>; onClose: () => void
   t: (key: TranslationKey, ...args: (string | number)[]) => string
 }) {
   const categories = useCategoryStore((s) => s.categories)
   const [label, setLabel] = useState('')
   const [color, setColor] = useState<EventColor | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const savingRef = useRef(false)
+  const [saving, setSaving] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const dayLabel = format(day, t('dayMark.dateFormat'))
   const editingMark = editingId ? existingMarks.find((m) => m.id === editingId) : null
@@ -140,15 +143,32 @@ function DayMarkEditor({
 
   const handleSave = useCallback(() => {
     const trimmed = label.trim()
-    if (!trimmed) return
-    if (editingMark) onUpdate({ ...editingMark, label: trimmed, color })
-    else onSave(trimmed, color)
-    setLabel(''); setColor(null); setEditingId(null)
-    inputRef.current?.focus()
+    if (!trimmed || savingRef.current) return
+    savingRef.current = true
+    setSaving(true)
+    fireAndForget((async () => {
+      try {
+        if (editingMark) await onUpdate({ ...editingMark, label: trimmed, color })
+        else await onSave(trimmed, color)
+        setLabel(''); setColor(null); setEditingId(null)
+        inputRef.current?.focus()
+      } finally {
+        savingRef.current = false
+        setSaving(false)
+      }
+    })(), '保存日期标记')
   }, [label, color, editingMark, onSave, onUpdate])
 
   const handleDelete = useCallback(() => {
-    if (editingMark) { onDelete(editingMark.id); setEditingId(null); setLabel(''); setColor(null) }
+    if (!editingMark || savingRef.current) return
+    savingRef.current = true
+    setSaving(true)
+    fireAndForget(onDelete(editingMark.id).then(() => {
+      setEditingId(null); setLabel(''); setColor(null)
+    }).finally(() => {
+      savingRef.current = false
+      setSaving(false)
+    }), '删除日期标记')
   }, [editingMark, onDelete])
 
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
@@ -172,7 +192,7 @@ function DayMarkEditor({
                 ? <span className="text-xs text-text-tertiary italic">{t('dayMark.editing')}</span>
                 : <button onClick={() => setEditingId(m.id)}
                     className="text-xs text-text-tertiary hover:text-text-primary transition-colors cursor-pointer border-none bg-transparent p-0.5">{t('dayMark.edit')}</button>}
-              <button onClick={() => onDelete(m.id)}
+              <button disabled={saving} onClick={() => fireAndForget(onDelete(m.id), '删除日期标记')}
                 className="text-text-quaternary hover:text-text-danger transition-colors cursor-pointer border-none bg-transparent p-0.5"><X size={12} strokeWidth={2} /></button>
             </div>
           ))}
@@ -180,7 +200,7 @@ function DayMarkEditor({
       )}
       <div className="mt-3 pt-3 border-t border-border-subtle">
         <div className="flex items-center gap-2 mb-2">
-          <input ref={inputRef} value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={handleKeyDown}
+          <input ref={inputRef} disabled={saving} value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={handleKeyDown}
             placeholder={editingMark ? t('dayMark.editNote') : t('dayMark.placeholder')}
             className="flex-1 h-9 px-3 rounded-lg border border-border-subtle bg-surface-base text-sm text-text-primary outline-none placeholder:text-text-quaternary focus:border-accent transition-colors" />
         </div>
@@ -201,11 +221,11 @@ function DayMarkEditor({
         </div>
         <div className="flex items-center gap-2 justify-end">
           {editingMark && (
-            <button onClick={handleDelete}
+            <button disabled={saving} onClick={handleDelete}
               className="flex items-center gap-1 h-8 px-3 rounded-lg text-xs text-text-danger hover:bg-surface-base transition-colors cursor-pointer border-none bg-transparent">
               <Trash2 size={12} />{t('common.delete')}</button>)}
-          <button onClick={handleSave}
-            className="h-8 px-4 rounded-lg bg-accent text-white text-xs font-medium hover:brightness-105 active:brightness-95 transition-[filter] cursor-pointer border-none">
+          <button disabled={saving} onClick={handleSave}
+            className="h-8 px-4 rounded-lg bg-accent-solid text-accent-contrast text-xs font-medium hover:brightness-105 active:brightness-95 transition-[filter] cursor-pointer border-none">
             {editingMark ? t('dayMark.update') : t('common.save')}</button>
           <button onClick={onClose}
             className="h-8 px-3 rounded-lg text-xs text-text-tertiary hover:bg-surface-base transition-colors cursor-pointer border-none bg-transparent">{t('common.cancel')}</button>
@@ -233,7 +253,8 @@ function CalendarSection({
   const [editorDay, setEditorDay] = useState<Date | null>(null)
   const [viewMonth, setViewMonth] = useState(() => startOfMonth(selectedDay))
 
-  useEffect(() => { setViewMonth(startOfMonth(selectedDay)) }, [selectedDay.getTime()])
+  const selectedDayTs = selectedDay.getTime()
+  useEffect(() => { setViewMonth(startOfMonth(new Date(selectedDayTs))) }, [selectedDayTs])
 
   const handlePrevMonth = useCallback(() => setViewMonth((m) => subMonths(m, 1)), [])
   const handleNextMonth = useCallback(() => setViewMonth((m) => addMonths(m, 1)), [])
@@ -310,7 +331,7 @@ function CalendarSection({
                       <ContextMenuItem onSelect={() => setEditorDay(day)}>{t('dayMark.editMark')}</ContextMenuItem>
                       <ContextMenuSeparator />
                       {marksForDay.map((m) => (
-                        <ContextMenuItem key={m.id} onSelect={() => deleteDayMark(m.id)} className="text-text-danger">
+                        <ContextMenuItem key={m.id} onSelect={() => fireAndForget(deleteDayMark(m.id), '删除日期标记')} className="text-text-danger">
                           {t('dayMark.removeLabel', m.label)}</ContextMenuItem>
                       ))}
                     </>
@@ -326,9 +347,9 @@ function CalendarSection({
         {editorDay && (
           <DayMarkEditor
             day={editorDay} existingMarks={editorMarks}
-            onSave={(label, color) => { if (editorDay) addDayMark(startOfLocalDay(editorDay.getTime()), label, color); setEditorDay(null) }}
-            onUpdate={(mark) => { updateDayMark(mark); setEditorDay(null) }}
-            onDelete={(id) => { deleteDayMark(id); setEditorDay(null) }}
+            onSave={async (label, color) => { await addDayMark(startOfLocalDay(editorDay.getTime()), label, color); setEditorDay(null) }}
+            onUpdate={async (mark) => { await updateDayMark(mark); setEditorDay(null) }}
+            onDelete={async (id) => { await deleteDayMark(id); setEditorDay(null) }}
             onClose={() => setEditorDay(null)} t={t} />
         )}
       </Dialog>
@@ -342,6 +363,11 @@ function CalendarSection({
 
 export function UnifiedSidebar() {
   const location = useLocation()
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000)
+    return () => clearInterval(timer)
+  }, [])
   const [searchParams, setSearchParams] = useSearchParams()
   const t = useT()
 
@@ -390,7 +416,7 @@ export function UnifiedSidebar() {
   }, [searchParams, viewMode, setSearchParams])
 
   // Week: reminders
-  const reminders = upcomingMarks(dayMarks, Date.now())
+  const reminders = upcomingMarks(dayMarks, now)
 
   // Week: day location picker
   const handleLocationPickerClose = useCallback(() => setLocationPickerDay(null), [])
@@ -440,11 +466,11 @@ export function UnifiedSidebar() {
                         <span className="w-2 h-2 rounded-full flex-shrink-0"
                           style={{ backgroundColor: mark.color ? `var(--event-${mark.color}-fill)` : 'var(--accent)' }} />
                         <span className="text-text-tertiary w-[5rem] text-right flex-shrink-0">
-                          {formatRelativeDay(mark.date, Date.now(), useAppSettingsStore.getState().settings.language)}</span>
+                          {formatRelativeDay(mark.date, now, useAppSettingsStore.getState().settings.language)}</span>
                         <span className="text-text-quaternary w-[3rem] text-right flex-shrink-0">
                           {format(markDate, 'M/d')}</span>
                         <span className="flex-1 truncate text-text-primary min-w-0">{mark.label}</span>
-                        <button onClick={(e) => { e.stopPropagation(); deleteDayMark(mark.id) }}
+                        <button onClick={(e) => { e.stopPropagation(); fireAndForget(deleteDayMark(mark.id), '删除日期标记') }}
                           className="opacity-0 group-hover:opacity-100 transition-opacity text-text-quaternary hover:text-text-danger cursor-pointer border-none bg-transparent p-0.5 flex-shrink-0">
                           <X size={10} strokeWidth={2} /></button>
                       </div>

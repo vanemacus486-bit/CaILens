@@ -1,3 +1,4 @@
+import './DietFrequencyMatrix.css'
 /**
  * # DietFrequencyMatrix — 食物次数矩阵视图
  *
@@ -43,7 +44,8 @@ interface Props {
 
 export function DietFrequencyMatrix({ rangeEvents, anchorDate: anchorDateProp }: Props) {
   const [scope, setScope] = useState<'week' | 'month'>('week')
-  const anchorDate = anchorDateProp ?? new Date()
+  const [defaultAnchorDate] = useState(() => new Date())
+  const anchorDate = anchorDateProp ?? defaultAnchorDate
 
   const changeScope = (s: 'week' | 'month') => startTransition(() => setScope(s))
 
@@ -74,7 +76,6 @@ export function DietFrequencyMatrix({ rangeEvents, anchorDate: anchorDateProp }:
 
   return (
     <div className="dfm-root">
-      <style>{DFM_CSS}</style>
 
       {/* ── Scope pills ──────────────────────────────── */}
       <div className="dfm-scope-pills">
@@ -162,104 +163,3 @@ export function DietFrequencyMatrix({ rangeEvents, anchorDate: anchorDateProp }:
 }
 
 // ── Scoped CSS ──────────────────────────────────────────────
-
-const DFM_CSS = `
-.dfm-root {
-  width: 100%;
-  font-family: 'Source Serif 4', 'Noto Serif SC', serif;
-  color: var(--heatmap-ink-1);
-}
-
-/* ── Scope pills ─────────────────────────── */
-.dfm-scope-pills {
-  display: flex;
-  gap: 2px;
-  background: var(--heatmap-bg-card);
-  border-radius: 6px;
-  padding: 2px;
-  width: fit-content;
-  margin-bottom: 16px;
-}
-.dfm-pill {
-  padding: 5px 16px;
-  border-radius: 4px;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  font-family: 'Source Serif 4', 'Noto Serif SC', serif;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--heatmap-ink-3);
-  transition: background-color 0.2s ease, color 0.2s ease;
-}
-.dfm-pill:hover {
-  color: var(--heatmap-ink-1);
-}
-.dfm-pill-active {
-  color: var(--heatmap-ink-1);
-  background: var(--heatmap-bg);
-  font-weight: 600;
-}
-
-/* ── Empty state ─────────────────────────── */
-.dfm-empty {
-  text-align: center;
-  padding: 48px 20px;
-  font-size: 14px;
-  color: var(--heatmap-ink-3);
-}
-
-/* ── Table ───────────────────────────────── */
-.dfm-table-wrap {
-  overflow-x: auto;
-}
-.dfm-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-.dfm-th {
-  padding: 8px 6px;
-  font-weight: 500;
-  color: var(--heatmap-ink-2);
-  border-bottom: 1px solid var(--heatmap-rule);
-  text-align: center;
-}
-.dfm-th-name {
-  text-align: left;
-  min-width: 100px;
-}
-.dfm-th-day {
-  width: 40px;
-}
-.dfm-th-week {
-  width: 44px;
-}
-.dfm-row:not(:last-child) .dfm-td {
-  border-bottom: 1px solid var(--heatmap-rule);
-}
-.dfm-td {
-  padding: 8px 6px;
-  vertical-align: middle;
-}
-.dfm-td-name {
-  font-weight: 500;
-  color: var(--heatmap-ink-1);
-}
-.dfm-td-cell {
-  text-align: center;
-}
-.dfm-dot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  margin: 0 1px;
-  vertical-align: middle;
-}
-.dfm-count {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 12px;
-  color: var(--heatmap-ink-2);
-}
-`

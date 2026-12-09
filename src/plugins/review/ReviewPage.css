@@ -1,0 +1,34 @@
+.routine-container {
+  flex-shrink: 0;
+  min-width: 0;
+  width: 100%;
+  max-width: none;
+  margin: 0 auto;
+  padding: 18px 20px 20px;
+  border: 1px solid color-mix(in srgb, var(--border-subtle) 84%, transparent);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--surface-raised) 92%, var(--surface-base));
+  box-shadow: inset 0 1px 0 var(--surface-lit);
+}
+
+@media (max-width: 719px) {
+  .routine-container { padding: 14px 12px; border-radius: 14px; }
+}
+
+/* Chart-first review: a compact toolbar, followed directly by the plot. */
+.review-canvas > * { min-height: 0; }
+.review-canvas > .year-heatmap-root, .review-canvas > .sleep-root, .review-canvas > .dv-root { flex: 1; }
+.review-canvas > .time-category-stack { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 20px; }
+.review-canvas > .time-category-stack > * { min-height: 0; }
+.review-canvas > .time-category-stack > .trend-root { flex: 5; }
+.review-canvas > .time-category-stack > .habit-trend { flex: 2; overflow-y: auto; }
+.review-canvas .stats-header-b3 { flex: none; min-height:0; margin-bottom:24px; padding-bottom:16px; align-items:center; gap:14px; }
+.review-canvas .stats-header-title { margin:0; font-size:24px; line-height:1.35; letter-spacing:0; }
+.review-canvas .stats-header-subtitle { margin-top:5px; font-size:11px; }
+.review-canvas .stats-header-controls { gap:6px; max-width:100%; }
+.review-canvas .stats-header-b3-rail { max-width:100%; }
+.review-canvas .heatmap-grid-scroll { flex:1; min-height:0; display:flex; align-items:center; overflow:hidden; padding:4px 2px; }
+.review-canvas .heatmap-grid { min-width:640px; }
+.review-canvas .heatmap-legend { margin-top:14px; }
+.review-canvas .diet-frequency-top { justify-content:flex-end; }
+@media(max-width:760px){.review-canvas .stats-header-b3{align-items:start;}.review-canvas .stats-rail-horizontal{justify-content:flex-start;}}

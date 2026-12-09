@@ -109,7 +109,7 @@ export function AccountMenu({ variant }: AccountMenuProps) {
         ) : (
           <button
             type="button"
-            className="w-8 h-8 flex items-center justify-center rounded-lg text-text-tertiary hover:text-text-primary hover:bg-surface-sunken transition-colors duration-150 cursor-pointer border-none bg-transparent"
+            className="w-8 h-8 flex items-center justify-center rounded-lg text-text-tertiary hover:text-text-primary hover:bg-surface-hover transition-colors duration-150 cursor-pointer border-none bg-transparent"
             aria-label={t('account.account')}
           >
             <AvatarBlock avatar={avatar} name={name} size={28} />
@@ -127,7 +127,7 @@ export function AccountMenu({ variant }: AccountMenuProps) {
             type="button"
             onClick={handleOpenSettings}
             onMouseEnter={() => setActiveFlyout(null)}
-            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-text-secondary hover:text-text-primary hover:bg-surface-sunken transition-colors duration-150 cursor-pointer border-none bg-transparent"
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-text-secondary hover:text-text-primary hover:bg-surface-hover transition-colors duration-150 cursor-pointer border-none bg-transparent"
           >
             <Settings size={16} strokeWidth={1.75} className="text-text-tertiary shrink-0" />
             <span>{t('nav.settings')}</span>
@@ -142,7 +142,7 @@ export function AccountMenu({ variant }: AccountMenuProps) {
             <button
               type="button"
               onClick={() => setActiveFlyout('appearance')}
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-text-secondary hover:text-text-primary hover:bg-surface-sunken transition-colors duration-150 cursor-pointer border-none bg-transparent"
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-text-secondary hover:text-text-primary hover:bg-surface-hover transition-colors duration-150 cursor-pointer border-none bg-transparent"
             >
               <Palette size={16} strokeWidth={1.75} className="text-text-tertiary shrink-0" />
               <span>{t('settings.appearance')}</span>
@@ -156,7 +156,7 @@ export function AccountMenu({ variant }: AccountMenuProps) {
                     key={option.id}
                     type="button"
                     onClick={() => handleSwitchTheme(option.id)}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-text-secondary hover:text-text-primary hover:bg-surface-sunken transition-colors duration-150 cursor-pointer border-none bg-transparent"
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-text-secondary hover:text-text-primary hover:bg-surface-hover transition-colors duration-150 cursor-pointer border-none bg-transparent"
                   >
                     <span>{option.label}</span>
                     {theme === option.id && (
@@ -176,7 +176,7 @@ export function AccountMenu({ variant }: AccountMenuProps) {
             <button
               type="button"
               onClick={() => setActiveFlyout('language')}
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-text-secondary hover:text-text-primary hover:bg-surface-sunken transition-colors duration-150 cursor-pointer border-none bg-transparent"
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-text-secondary hover:text-text-primary hover:bg-surface-hover transition-colors duration-150 cursor-pointer border-none bg-transparent"
             >
               <Globe size={16} strokeWidth={1.75} className="text-text-tertiary shrink-0" />
               <span>{t('settings.language')}</span>
@@ -190,7 +190,7 @@ export function AccountMenu({ variant }: AccountMenuProps) {
                     key={lang}
                     type="button"
                     onClick={() => handleSwitchLanguage(lang)}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-text-secondary hover:text-text-primary hover:bg-surface-sunken transition-colors duration-150 cursor-pointer border-none bg-transparent"
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-text-secondary hover:text-text-primary hover:bg-surface-hover transition-colors duration-150 cursor-pointer border-none bg-transparent"
                   >
                     <span>{LANGUAGE_LABELS[lang]}</span>
                     {language === lang && (

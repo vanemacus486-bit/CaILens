@@ -75,7 +75,7 @@ export function HoverCard({
         setPhase('visible')
       }, 150)
     }, delay)
-  }, [clearTimers, delay, phase])
+  }, [clearTimers, delay, phase, position])
 
   const handleMouseLeave = useCallback(() => {
     clearTimers()

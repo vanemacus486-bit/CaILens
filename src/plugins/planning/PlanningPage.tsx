@@ -8,6 +8,7 @@
 
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { fireAndForget } from '@/lib/fireAndForget'
 import { useTodoStore } from '@/stores/todoStore'
 import { useTodoListStore } from '@/stores/todoListStore'
 import type { Todo } from '@/domain/todo'
@@ -59,7 +60,7 @@ export function PlanningPage() {
   const [composerOpen, setComposerOpen] = useState(false)
   const [composerFocusNonce, setComposerFocusNonce] = useState(0)
   const filterMode = (searchParams.get('filter') as 'all' | 'starred' | null) ?? 'all'
-  const now = useMemo(() => Date.now(), [])
+  const [now] = useState(() => Date.now())
 
   // Unconditional hook: visible lists for kanban (used below conditional returns)
   const visibleLists = useMemo(
@@ -100,12 +101,12 @@ export function PlanningPage() {
                       todo={todo}
                       now={now}
                       sortMode={sortMode}
-                      onReorder={(draggedId, targetId, pos) => reorderTodo(draggedId, targetId, pos)}
-                      onToggle={toggleComplete}
-                      onUpdate={(id, patch) => updateTodo({ id, ...patch })}
-                      onDelete={deleteTodo}
+                      onReorder={(draggedId, targetId, pos) => fireAndForget(reorderTodo(draggedId, targetId, pos), '调整任务顺序')}
+                      onToggle={(id) => fireAndForget(toggleComplete(id), '切换任务状态')}
+                      onUpdate={(id, patch) => fireAndForget(updateTodo({ id, ...patch }), '更新任务')}
+                      onDelete={(id) => fireAndForget(deleteTodo(id), '删除任务')}
                       lists={lists}
-                      onMoveToList={(id, targetListId) => updateTodo({ id, listId: targetListId })}
+                      onMoveToList={(id, targetListId) => fireAndForget(updateTodo({ id, listId: targetListId }), '移动任务')}
                     />
                   ))}
                 </div>
@@ -120,7 +121,7 @@ export function PlanningPage() {
                   priority: 'medium',
                 })
               }} focusNonce={composerFocusNonce} />
-              <CompletedSection todos={done} onToggle={toggleComplete} />
+              <CompletedSection todos={done} onToggle={(id) => fireAndForget(toggleComplete(id), '切换任务状态')} />
             </div>
           </div>
         </div>

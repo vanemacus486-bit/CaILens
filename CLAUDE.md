@@ -56,6 +56,7 @@ npm run android:build# 出 dist + 打 APK（aapt/javac/d8/apksigner，无 Gradle
 - 使用函数组件与 hooks，不新增 `any`、`as unknown as`、`@ts-ignore`。错误必须可见，store 的 error 要有消费者；不静默吞异常，失败时复位 loading/saving，保存防重入，删除可撤销或确认。
 - Tauri 命令使用异步入口，阻塞 I/O 放现有阻塞任务，不能只加 async 关键字。
 - 沿用当前 graphite 风格和语义 token，验证浅/深色；不在 `index.html` 加覆盖全局的非分层选择器。不随意增加视觉风格、日历库、依赖、抽象或名言装饰。
+- 复盘默认以图表为主体（用户2026-11-29明确要求）：不增加顶部指标卡、数字概览、旁侧排行榜、重复说明或装饰。仅保留必要的坐标/图例、分类和日期切换；明细按需查看。必须验证桌面实际显示，运行时样式使用外部CSS导入，不以Web效果或开窗代替原生验收。
 - domain 纯函数测试覆盖边界；IndexedDB 测试使用 `fake-indexeddb`，Repository 使用可注入的测试时钟和 ID。异步失败、跨日、恢复与并发等检查按变更范围选择。
 
 ## 构建与交付

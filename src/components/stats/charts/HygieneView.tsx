@@ -1,3 +1,4 @@
+import './HygieneView.css'
 /**
  * # HygieneView — 卫生视图容器
  *
@@ -44,15 +45,8 @@ export function HygieneView({ rangeEvents, activities, language, anchorDate, mod
           anchorDate={anchorDate}
         />
       )}
-      <style>{HV_CSS}</style>
     </div>
   )
 }
 
 // ── Scoped CSS ──────────────────────────────────────────────
-
-const HV_CSS = `
-.hv-root {
-  width: 100%;
-}
-`

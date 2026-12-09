@@ -21,7 +21,7 @@ const CONTENT_CLASS = cn(
 const ITEM_CLASS = cn(
   'relative flex cursor-pointer select-none items-center gap-2',
   'rounded-md px-2.5 py-1.5 text-sm text-text-primary outline-none',
-  'focus:bg-surface-sunken data-[disabled]:pointer-events-none data-[disabled]:opacity-40',
+  'focus:bg-surface-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-40',
 )
 
 const ContextMenuContent = React.forwardRef<
@@ -44,7 +44,7 @@ const ContextMenuSubTrigger = React.forwardRef<
 >(({ className, inset, children, ...props }, ref) => (
   <ContextMenuPrimitive.SubTrigger
     ref={ref}
-    className={cn(ITEM_CLASS, 'data-[state=open]:bg-surface-sunken', inset && 'pl-8', className)}
+    className={cn(ITEM_CLASS, 'data-[state=open]:bg-surface-hover', inset && 'pl-8', className)}
     {...props}
   >
     {children}

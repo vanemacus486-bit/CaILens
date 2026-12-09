@@ -21,6 +21,7 @@ export interface FsChangeEvent {
 
 let _tauriInvoke: typeof import('@tauri-apps/api/core').invoke | null = null
 let _tauriListen: typeof import('@tauri-apps/api/event').listen | null = null
+let _rootListener: Promise<void> | null = null
 
 // ── 自写抑制 ──────────────────────────────────────────────────
 // 应用自己写盘(todos.json / events 等)会被 OS 文件监听器当成变更,
@@ -47,15 +48,44 @@ export function getSelfWriteSeq(): number {
 }
 
 async function ensureTauri() {
-  if (_tauriInvoke) return
-  const core = await import('@tauri-apps/api/core')
-  _tauriInvoke = core.invoke
+  if (!_tauriInvoke) {
+    const core = await import('@tauri-apps/api/core')
+    _tauriInvoke = core.invoke
+  }
+  _rootListener ??= import('@tauri-apps/api/event').then(async ({ listen }) => {
+    await listen('storage-root-changed', () => window.location.reload())
+  })
+  await _rootListener
 }
 
 async function ensureTauriListen() {
   if (_tauriListen) return
   const evt = await import('@tauri-apps/api/event')
   _tauriListen = evt.listen
+}
+
+/** Backend-owned authority; no JavaScript path setter is exposed. */
+export async function getStorageRoot(): Promise<string | null> {
+  await ensureTauri()
+  return _tauriInvoke!('get_storage_root')
+}
+
+export async function selectStorageRoot(): Promise<string | null> {
+  await ensureTauri()
+  return _tauriInvoke!('select_storage_root')
+}
+
+/** One-shot native save dialog and write, independent of the data root. */
+export async function exportTextFile(content: string, filename: string): Promise<boolean> {
+  await ensureTauri()
+  return _tauriInvoke!('export_text_file', { content, filename })
+}
+
+export interface FsScanSkipped { path: string; reason: string }
+
+export async function onFsScanSkipped(callback: (event: FsScanSkipped) => void): Promise<() => void> {
+  await ensureTauriListen()
+  return _tauriListen!<FsScanSkipped>('fs-scan-skipped', (event) => callback(event.payload))
 }
 
 export async function readDirRecursive(path: string): Promise<FileEntry[]> {

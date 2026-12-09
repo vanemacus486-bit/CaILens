@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { FolderOpen, RefreshCw } from 'lucide-react'
 import { getAdapterSync } from '@/data/adapterFactory'
-import { isTauri } from '@/data/tauriFs'
+import { isTauri, selectStorageRoot } from '@/data/tauriFs'
 import type { StorageAdapter } from '@/data/adapters/StorageAdapter'
 import { SettingsButton, SettingsRow } from './ui'
 
@@ -20,26 +20,14 @@ export function StorageFolderSelector() {
   const handleSelect = async () => {
     if (!isTauri()) return
     try {
-      const { open } = await import('@tauri-apps/plugin-dialog')
-      const selected = await open({
-        directory: true,
-        multiple: false,
-        title: '选择数据文件夹',
-      })
-      if (selected) {
-        const resolved = Array.isArray(selected) ? selected[0] : selected
-        if (resolved) {
-          // We need the FileSystemAdapter's setRootPath + fullScan + persistConfig
-          const fs = adapter as unknown as {
-            setRootPath(p: string): void
-            fullScan(): Promise<void>
-            persistConfig(): Promise<void>
-          }
-          fs.setRootPath(resolved)
-          await fs.fullScan()
-          await fs.persistConfig()
-          setPath(resolved)
-        }
+      const resolved = await selectStorageRoot()
+      if (resolved) {
+        setPath(resolved)
+        // Recreate adapters and memory indexes in both main/settings windows.
+        // The main window also starts on IndexedDB before the first selection.
+        const { emit } = await import('@tauri-apps/api/event')
+        await emit('storage-root-changed')
+        window.location.reload()
       }
     } catch (err) {
       console.error('[StorageFolderSelector] dialog error:', err)

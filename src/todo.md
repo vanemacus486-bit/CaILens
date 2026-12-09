@@ -29,9 +29,13 @@
    - [x] Enhanced completionStats type with optional `totalMs` for tooltips
    - [x] Dot matrix tooltips now show per-day hours
 
-## 5. Connect stats → log navigation [SKIPPED — nice-to-have, can be done separately]
-   - [ ] In YearHeatmap / CategoryTrendChart, add click → navigate to `/action?tab=log&date=...`
-   - [ ] In ActionPage, scroll to and highlight the targeted day
+## 5. Connect stats → log navigation [DONE — 当前分类趋势 / 热力入口]
+   - [x] `YearHeatmap` 日期格、`CategoryTrendChart` 数据点与键盘日期按钮回查 `/stats/log?date=...`
+   - [x] `StatsDateLog` 按 URL 日期加载自然周；同周换日不重复查询，跨周屏蔽旧结果，加载失败可重试
+   - [x] 目标日期日志滚动到可见区域、接收焦点并高亮；前后一天与日期输入同步 URL
+   - [x] 日期聚合不构造 `openEvent`；只有点击明确的日志事件才传真实事件 ID，并使用事件实际开始日期所在周
+   - [x] 日志路由随趋势插件启停；路由不可用时回退 `/week?date=...&week=...&view=week`
+   - 当前源码已无旧 `ActionPage` 日志页、`DayTimelineCard` 和 `domain/log.ts`；第 1–4、6 节为历史记录，不代表这些旧文件仍存在。新实现位于 `components/stats/StatsDateLog.tsx`，不向现有 `/action` 规划看板写入失效的 `tab=log`。
 
 ## 6. Clean up old code [DONE]
    - [x] Removed `DayCard.tsx` (no longer imported anywhere)

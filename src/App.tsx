@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { HashRouter, Navigate, Route, Routes, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { WeekView } from '@/features/week-view/WeekView'
 import { TopNavBar } from '@/components/nav/TopNavBar'
@@ -169,7 +169,7 @@ function Layout() {
   }, [])
 
   const [capture, setCapture] = useState<{ open: boolean; times: { start: number; end: number } } | null>(null)
-  const captureAnchorRef = useRef<HTMLDivElement>(null)
+  const [captureAnchor, setCaptureAnchor] = useState<HTMLDivElement | null>(null)
 
   // 全局快速记录事件：默认区间「上一条事件结束 → 现在」，一次回车即落库
   const openQuickCapture = useCallback(() => {
@@ -203,12 +203,12 @@ function Layout() {
     goToThisWeek: () => {
       // ProfilePage 自己处理 Esc → 回复盘
       if (location.pathname === '/profile') return
-      navigate('/week')
+      void navigate('/week')
     },
     goToDayView: () => {
       const today = new Date()
       const ws = getWeekStart(today, 1)
-      navigate(`/week?week=${formatISODate(ws)}&highlight=${formatISODate(today)}`)
+      void navigate(`/week?week=${formatISODate(ws)}&highlight=${formatISODate(today)}`)
     },
     goToCalendar: () => navigate('/week'),
     // 桌面端开独立设置窗口，网页端回落弹窗；失败会自己吞掉并回落，不抛给快捷键层
@@ -271,7 +271,7 @@ function Layout() {
       const hit = collectDomains(enabledPlugins ?? {}).find((d) => d.domain.shortcutOrder === n)
       if (!hit) return
       e.preventDefault()
-      navigate(hit.domain.to)
+      void navigate(hit.domain.to)
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
@@ -342,14 +342,14 @@ function Layout() {
       <UpdateBanner />
       {/* 全局快速记录入口的锚点：不可见，只给 Popover 定位用 */}
       <div
-        ref={captureAnchorRef}
+        ref={setCaptureAnchor}
         aria-hidden="true"
         style={{ position: 'fixed', left: '50%', top: '30%', width: 1, height: 1, pointerEvents: 'none' }}
       />
-      {capture?.open && captureAnchorRef.current && (
+      {capture?.open && captureAnchor && (
         <FloatingEventCard
           open
-          anchorEl={captureAnchorRef.current}
+          anchorEl={captureAnchor}
           defaultTimes={capture.times}
           /* 快速记录是「补记刚才」：锚点是现在，睡的是这之前的 8 小时 */
           sleepAnchorRole="end"

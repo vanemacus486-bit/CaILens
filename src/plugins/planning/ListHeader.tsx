@@ -91,14 +91,14 @@ export function ListHeader({
         {/* ⋮ 菜单 — 仅保留排序 */}
         <Popover open={menuOpen} onOpenChange={setMenuOpen}>
           <PopoverTrigger asChild>
-            <button className="p-1 rounded text-text-tertiary hover:text-text-primary hover:bg-surface-sunken transition-colors">
+            <button className="p-1 rounded text-text-tertiary hover:text-text-primary hover:bg-surface-hover transition-colors">
               <MoreHorizontal size={18} />
             </button>
           </PopoverTrigger>
           <PopoverContent align="end" className="w-48 p-1">
             <button
               onClick={() => { onSortModeChange(sortMode === 'manual' ? 'dueDate' : 'manual'); setMenuOpen(false) }}
-              className="w-full flex items-center gap-2 px-3 py-1.5 text-sm font-sans text-text-primary hover:bg-surface-sunken rounded transition-colors"
+              className="w-full flex items-center gap-2 px-3 py-1.5 text-sm font-sans text-text-primary hover:bg-surface-hover rounded transition-colors"
             >
               <SortAsc size={14} />
               <span>{sortMode === 'manual' ? '按日期排序' : '手动排序'}</span>
@@ -150,7 +150,7 @@ export function ListHeader({
                   className={`w-full text-left px-3 py-1.5 text-sm font-sans rounded transition-colors
                     ${list.id === activeList?.id
                       ? 'bg-accent/10 text-accent font-medium'
-                      : 'text-text-primary hover:bg-surface-sunken'}`}
+                      : 'text-text-primary hover:bg-surface-hover'}`}
                 >
                   {list.name}
                 </button>
@@ -188,7 +188,7 @@ export function ListHeader({
       {/* ⋮ 菜单 */}
       <Popover open={menuOpen} onOpenChange={setMenuOpen}>
         <PopoverTrigger asChild>
-          <button className="p-1 rounded text-text-tertiary hover:text-text-primary hover:bg-surface-sunken transition-colors">
+          <button className="p-1 rounded text-text-tertiary hover:text-text-primary hover:bg-surface-hover transition-colors">
             <MoreHorizontal size={18} />
           </button>
         </PopoverTrigger>
@@ -196,7 +196,7 @@ export function ListHeader({
           {activeList?.id !== 'default' && (
             <button
               onClick={() => { setRenaming(true); setMenuOpen(false) }}
-              className="w-full flex items-center gap-2 px-3 py-1.5 text-sm font-sans text-text-primary hover:bg-surface-sunken rounded transition-colors"
+              className="w-full flex items-center gap-2 px-3 py-1.5 text-sm font-sans text-text-primary hover:bg-surface-hover rounded transition-colors"
             >
               <Edit3 size={14} />
               <span>重命名清单</span>
@@ -204,7 +204,7 @@ export function ListHeader({
           )}
           <button
             onClick={() => { onClearCompleted(activeList?.id ?? 'default'); setMenuOpen(false) }}
-            className="w-full flex items-center gap-2 px-3 py-1.5 text-sm font-sans text-text-primary hover:bg-surface-sunken rounded transition-colors"
+            className="w-full flex items-center gap-2 px-3 py-1.5 text-sm font-sans text-text-primary hover:bg-surface-hover rounded transition-colors"
           >
             <Eraser size={14} />
             <span>归档已完成</span>
@@ -212,7 +212,7 @@ export function ListHeader({
           <div className="border-t border-border-subtle my-1" />
           <button
             onClick={() => { onSortModeChange(sortMode === 'manual' ? 'dueDate' : 'manual'); setMenuOpen(false) }}
-            className="w-full flex items-center gap-2 px-3 py-1.5 text-sm font-sans text-text-primary hover:bg-surface-sunken rounded transition-colors"
+            className="w-full flex items-center gap-2 px-3 py-1.5 text-sm font-sans text-text-primary hover:bg-surface-hover rounded transition-colors"
           >
             <SortAsc size={14} />
             <span>{sortMode === 'manual' ? '按日期排序' : '手动排序'}</span>
@@ -236,7 +236,7 @@ export function ListHeader({
                     将同时删除该清单下的所有任务，此操作不可撤销。
                   </AlertDialogDescription>
                   <div className="flex justify-end gap-2 mt-4">
-                    <AlertDialogCancel className="px-3 py-1.5 text-sm font-sans rounded-lg border border-border-subtle text-text-secondary hover:bg-surface-sunken transition-colors">
+                    <AlertDialogCancel className="px-3 py-1.5 text-sm font-sans rounded-lg border border-border-subtle text-text-secondary hover:bg-surface-hover transition-colors">
                       取消
                     </AlertDialogCancel>
                     <AlertDialogAction

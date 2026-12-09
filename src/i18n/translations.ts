@@ -1856,6 +1856,48 @@ export const translations: TranslationDict = {
     ru: 'CaILens · {0} нед {1}',
   },
 
+  // ── 事件块右键菜单 / 注释 ──────────────────────────────
+  'eventBlock.edit': {
+    zh: '编辑',
+    en: 'Edit',
+    es: 'Editar',
+    ar: 'تعديل',
+    fr: 'Modifier',
+    ru: 'Изменить',
+  },
+  'eventBlock.duplicate': {
+    zh: '复制',
+    en: 'Duplicate',
+    es: 'Duplicar',
+    ar: 'تكرار',
+    fr: 'Dupliquer',
+    ru: 'Дублировать',
+  },
+  'eventBlock.noteLabel': {
+    zh: '注释',
+    en: 'Note',
+    es: 'Nota',
+    ar: 'ملاحظة',
+    fr: 'Note',
+    ru: 'Заметка',
+  },
+  'eventBlock.notePlaceholder': {
+    zh: '写点注释…',
+    en: 'Write a short note…',
+    es: 'Escribe una nota breve…',
+    ar: 'اكتب ملاحظة قصيرة…',
+    fr: 'Écrire une note courte…',
+    ru: 'Короткая заметка…',
+  },
+  'eventBlock.noteHint': {
+    zh: 'Enter 保存',
+    en: 'Enter saves',
+    es: 'Enter guarda',
+    ar: 'Enter يحفظ',
+    fr: 'Entrée enregistre',
+    ru: 'Enter — сохранить',
+  },
+
   // ── 侧栏：删除确认 ─────────────────────────────────────
   'sidebar.deleteList': {
     zh: '删除清单',

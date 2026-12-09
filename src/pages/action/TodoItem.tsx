@@ -67,13 +67,13 @@ export function TodoItem({ todo, onToggle, onUpdate, onDelete }: TodoItemProps) 
               setEditing(false)
               setEditTitle(todo.title)
             }}
-            className="h-7 px-3 rounded-md text-xs font-sans text-text-secondary hover:text-text-primary hover:bg-surface-sunken transition-colors cursor-pointer border-none bg-transparent"
+            className="h-7 px-3 rounded-md text-xs font-sans text-text-secondary hover:text-text-primary hover:bg-surface-hover transition-colors cursor-pointer border-none bg-transparent"
           >
             {'取消'}
           </button>
           <button
             onClick={handleSave}
-            className="h-7 px-3 rounded-md text-xs font-sans font-medium bg-accent text-white hover:opacity-90 transition-opacity cursor-pointer border-none"
+            className="h-7 px-3 rounded-md text-xs font-sans font-medium bg-accent-solid text-accent-contrast hover:opacity-90 transition-opacity cursor-pointer border-none"
           >
             {'保存'}
           </button>
@@ -85,7 +85,7 @@ export function TodoItem({ todo, onToggle, onUpdate, onDelete }: TodoItemProps) 
   // ── 显示态 ──
   return (
     <div
-      className={`group flex items-start gap-3 px-4 py-3 rounded-xl transition-colors duration-200 hover:bg-surface-sunken ${
+      className={`group flex items-start gap-3 px-4 py-3 rounded-xl transition-colors duration-200 hover:bg-surface-hover ${
         isDone ? 'opacity-55' : ''
       }`}
     >

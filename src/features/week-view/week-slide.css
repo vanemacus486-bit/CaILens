@@ -1,0 +1,54 @@
+.week-slide {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.week-slide-viewport {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  /* The full-width grid retains its existing drag coordinates. Only the seven
+     day columns are visible here; the stable time axis is painted alongside. */
+  clip-path: inset(0 0 0 var(--time-column-width));
+}
+
+.week-slide-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--surface-raised);
+  clip-path: inset(0 0 0 var(--time-column-width));
+}
+
+.week-slide-outgoing {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.week-slide-axis {
+  position: absolute;
+  top: 58px;
+  bottom: 0;
+  left: 0;
+  width: var(--time-column-width);
+  pointer-events: none;
+}
+
+.week-slide-pane .time-grid {
+  visibility: hidden;
+}
+
+.week-slide[data-transitioning='true'] .week-slide-pane {
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .week-slide[data-transitioning='true'] .week-slide-pane {
+    will-change: auto;
+  }
+}

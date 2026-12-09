@@ -1,7 +1,8 @@
-import { readFileSync, copyFileSync, cpSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveReleaseVersion, selectInstallers } from './release-artifacts.mjs';
 
 /**
  * 工作目录若被标记为 Low Integrity（沙箱/加固残留的 Mandatory Label），
@@ -33,16 +34,31 @@ if (!target) {
 
 mkdirSync(releaseDir, { recursive: true });
 
-function tauriVersion() {
-  const conf = JSON.parse(readFileSync(join(root, 'src-tauri', 'tauri.conf.json'), 'utf-8'));
-  return conf.version;
-}
-
 if (target === 'tauri') {
+  const { version, config } = resolveReleaseVersion(root);
   const targetDir = join(root, 'src-tauri', 'target', 'release');
   const bundleDir = join(targetDir, 'bundle');
   const msiDir = join(bundleDir, 'msi');
   const nsisDir = join(bundleDir, 'nsis');
+
+  // Validate every required source before copying anything; stale bundles are
+  // never a substitute for the installer produced for this package version.
+  const bundles = [];
+  const targets = config.bundle?.targets ?? [];
+  for (const [kind, dir] of [['nsis', nsisDir], ['msi', msiDir]]) {
+    if (!targets.includes(kind) && targets !== 'all') continue;
+    const selected = existsSync(dir) ? selectInstallers(readdirSync(dir), version, kind) : [];
+    if (!selected.some((name) => !name.endsWith('.sig'))) {
+      throw new Error(`Missing ${kind} installer for ${version}. Run a fresh Tauri build.`);
+    }
+    if (config.bundle?.createUpdaterArtifacts) {
+      for (const name of selected.filter((item) => !item.endsWith('.sig'))) {
+        if (!selected.includes(`${name}.sig`)) throw new Error(`Missing updater signature: ${name}.sig`);
+      }
+    }
+    bundles.push(...selected.map((name) => ({ dir, name })));
+  }
+  if (!existsSync(join(targetDir, 'CaILens.exe'))) throw new Error('Missing portable CaILens.exe.');
 
   let copied = 0;
 
@@ -68,15 +84,10 @@ if (target === 'tauri') {
 
   // Copy installer artifacts. With createUpdaterArtifacts=true Tauri also
   // creates a matching .sig; both must be published for local/manual releases.
-  for (const dir of [msiDir, nsisDir]) {
-    if (!existsSync(dir)) continue;
-    for (const f of readdirSync(dir)) {
-      if (f.endsWith('.msi') || f.endsWith('.exe') || f.endsWith('.sig')) {
-        copyFileSync(join(dir, f), join(releaseDir, f));
-        console.log(`Copied ${f} → release/`);
-        copied++;
-      }
-    }
+  for (const { dir, name } of bundles) {
+    copyFileSync(join(dir, name), join(releaseDir, name));
+    console.log(`Copied ${name} → release/`);
+    copied++;
   }
   if (copied === 0) {
     console.log('No Tauri build artifacts found. Run `npm run tauri:build` first.');

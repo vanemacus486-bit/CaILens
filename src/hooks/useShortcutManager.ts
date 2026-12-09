@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useAppSettingsStore } from '@/stores/settingsStore'
 import { resolveBindings, eventMatchesBinding } from '@/domain/shortcuts'
 import type { ShortcutAction } from '@/domain/shortcuts'
@@ -6,7 +6,9 @@ import type { ShortcutAction } from '@/domain/shortcuts'
 export function useShortcutManager(handlers: Partial<Record<ShortcutAction, () => void>>): void {
   const shortcuts = useAppSettingsStore((s) => s.settings.shortcuts)
   const handlersRef = useRef(handlers)
-  handlersRef.current = handlers
+  useLayoutEffect(() => {
+    handlersRef.current = handlers
+  }, [handlers])
 
   useEffect(() => {
     const resolved = resolveBindings(shortcuts ?? {})

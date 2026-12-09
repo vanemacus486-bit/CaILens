@@ -7,8 +7,8 @@ import { CurrentTimeLine } from './CurrentTimeLine'
 import { MAX_OVERLAP_COLUMNS, TOTAL_SLOTS } from '@/features/week-view/constants'
 import type { WeekDensityMode } from '@/domain/weekDensity'
 
-const SLOT_STYLE_HOUR = 'cursor-pointer hover:bg-surface-sunken/20'
-const SLOT_STYLE_HALF = 'cursor-pointer hover:bg-surface-sunken/20'
+const SLOT_STYLE_HOUR = 'cursor-pointer hover:bg-surface-hover/20'
+const SLOT_STYLE_HALF = 'cursor-pointer hover:bg-surface-hover/20'
 
 const SLOT_INDICES = Array.from({ length: TOTAL_SLOTS }, (_, i) => i)
 
@@ -39,6 +39,7 @@ interface DayColumnProps {
   onDragStateChange?: (dragState: import('@/features/week-view/hooks/useEventDrag').DragState) => void
   onResize:        (eventId: string, newStartTime: number, newEndTime: number) => void
   onTypedEdit?:    (event: CalendarEvent, el: HTMLElement) => void
+  onNoteEdit?:     (event: CalendarEvent, el: HTMLElement) => void
 }
 
 function slotToTimestamp(slotIndex: number, dayStart: number): number {
@@ -49,7 +50,7 @@ function DayColumnInner({
   date, events, selectedEventId, highlightedEventId, highlightedDayMs, densityMode, weekDays, gridRef,
   onSlotClick, onEventClick, onColorChange, onEdit, onDuplicate, onDelete,
   onDragMove, onDragToEdge, onDragStart, onDragStateChange, onResize,
-  onTypedEdit,
+  onTypedEdit, onNoteEdit,
 }: DayColumnProps) {
   const today    = isToday(date.getTime())
   const dayStart = getDayStart(date)
@@ -125,6 +126,7 @@ function DayColumnInner({
             onDragStateChange={onDragStateChange}
             onResize={onResize}
             onTypedEdit={onTypedEdit}
+            onNoteEdit={onNoteEdit}
             weekDays={weekDays}
             gridRef={gridRef}
             isCardOpen={pe.event.id === selectedEventId}
@@ -157,5 +159,6 @@ export const DayColumn = React.memo(DayColumnInner, (prev, next) =>
   prev.onDragStart       === next.onDragStart        &&
   prev.onDragStateChange === next.onDragStateChange   &&
   prev.onResize          === next.onResize            &&
-  prev.onTypedEdit       === next.onTypedEdit,
+  prev.onTypedEdit       === next.onTypedEdit        &&
+  prev.onNoteEdit        === next.onNoteEdit,
 )

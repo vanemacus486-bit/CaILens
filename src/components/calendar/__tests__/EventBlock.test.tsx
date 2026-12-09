@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import { EventBlock, colSpan } from '../EventBlock'
 import type { PositionedEvent } from '@/domain/layout'
 import type { CalendarEvent } from '@/domain/event'
@@ -170,6 +170,45 @@ describe('EventBlock — short events', () => {
     await waitFor(() => {
       expect(screen.getByText(/09:00.*09:15/)).toBeTruthy()
     })
+  })
+})
+
+describe('EventBlock — note marker', () => {
+  it('marks a short block that carries a note', async () => {
+    mockBlockHeight = 30
+    renderBlock(makePositioned({ event: makeEvent({ description: '记得复盘' }) }))
+    await waitFor(() => expect(screen.getByTitle('记得复盘')).toBeTruthy())
+  })
+
+  it('drops the marker once the note text itself is visible', async () => {
+    mockBlockHeight = 200
+    renderBlock(makePositioned({ event: makeEvent({ description: '记得复盘' }) }))
+    await waitFor(() => expect(screen.getByText('记得复盘')).toBeTruthy())
+    expect(screen.queryByTitle('记得复盘')).toBeNull()
+  })
+})
+
+describe('EventBlock — context menu note', () => {
+  async function openMenu(overrides: Partial<Parameters<typeof EventBlock>[0]> = {}) {
+    const { container } = renderBlock(makePositioned(), overrides)
+    const block = container.querySelector('[data-event-id="e1"]') as HTMLElement
+    fireEvent.contextMenu(block)
+    return { block }
+  }
+
+  it('offers a note action that reports the event and its anchor element', async () => {
+    const onNoteEdit = vi.fn()
+    const { block } = await openMenu({ onNoteEdit })
+    fireEvent.click(await screen.findByRole('menuitem', { name: '注释' }))
+    expect(onNoteEdit).toHaveBeenCalledTimes(1)
+    expect(onNoteEdit.mock.calls[0][0]).toMatchObject({ id: 'e1' })
+    expect(onNoteEdit.mock.calls[0][1]).toBe(block)
+  })
+
+  it('keeps the same label whether or not a note already exists', async () => {
+    const onNoteEdit = vi.fn()
+    await openMenu({ onNoteEdit, positioned: makePositioned({ event: makeEvent({ description: '已有注释' }) }) })
+    expect(await screen.findByRole('menuitem', { name: '注释' })).toBeTruthy()
   })
 })
 

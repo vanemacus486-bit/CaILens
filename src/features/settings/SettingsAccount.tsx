@@ -44,8 +44,11 @@ export function SettingsAccount() {
       const trimmed = raw.trim()
       if (trimmed === profile.name) return
       setSaving(true)
-      await updateAccount({ name: trimmed })
-      setSaving(false)
+      try {
+        await updateAccount({ name: trimmed })
+      } finally {
+        setSaving(false)
+      }
     },
     [profile.name, updateAccount],
   )
@@ -114,7 +117,7 @@ export function SettingsAccount() {
                     'flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg border text-lg transition-all duration-150',
                     selected
                       ? 'border-accent bg-accent/10'
-                      : 'border-border-subtle bg-surface-base hover:border-border-default hover:bg-surface-sunken',
+                      : 'border-border-subtle bg-surface-base hover:border-border-default hover:bg-surface-hover',
                   )}
                 >
                   {emoji}

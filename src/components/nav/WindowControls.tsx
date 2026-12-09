@@ -50,7 +50,7 @@ export function WindowControls({ fullscreenToggle = false }: WindowControlsProps
         <button
           type="button"
           onClick={() => { win.setFullscreen(!fullscreen).catch(() => {}) }}
-          className={`${BTN_BASE} hover:text-text-primary hover:bg-surface-sunken`}
+          className={`${BTN_BASE} hover:text-text-primary hover:bg-surface-hover`}
           aria-label={fullscreen ? '退出全屏' : '全屏'}
         >
           {fullscreen
@@ -61,7 +61,7 @@ export function WindowControls({ fullscreenToggle = false }: WindowControlsProps
       <button
         type="button"
         onClick={() => { win.minimize().catch(() => {}) }}
-        className={`${BTN_BASE} hover:text-text-primary hover:bg-surface-sunken`}
+        className={`${BTN_BASE} hover:text-text-primary hover:bg-surface-hover`}
         aria-label="最小化"
       >
         <Minus size={16} strokeWidth={1.75} />
@@ -69,7 +69,7 @@ export function WindowControls({ fullscreenToggle = false }: WindowControlsProps
       <button
         type="button"
         onClick={() => { win.toggleMaximize().catch(() => {}) }}
-        className={`${BTN_BASE} hover:text-text-primary hover:bg-surface-sunken`}
+        className={`${BTN_BASE} hover:text-text-primary hover:bg-surface-hover`}
         aria-label={maximized ? '还原' : '最大化'}
       >
         {maximized

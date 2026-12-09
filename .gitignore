@@ -101,3 +101,7 @@ android/assets/www/
 
 # 本地版本快照（Alma 工作区快照目录）
 .alma-snapshots
+
+# Local execution state and recoverable historical snapshots
+.alma/
+.alma-snapshots/

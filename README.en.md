@@ -11,7 +11,7 @@ No account, no server, no telemetry.
 
 [中文](./README.md) · [Changelog](./CHANGELOG.md) · [Privacy](./PRIVACY.md)
 
-![version](https://img.shields.io/badge/version-4.0.0-c47a5a?style=flat-square)
+![version](https://img.shields.io/badge/version-4.1.0-c47a5a?style=flat-square)
 ![tests](https://img.shields.io/badge/tests-1077_frontend_%2B_213_CLI-2D7D46?style=flat-square)
 ![platform](https://img.shields.io/badge/platform-Windows_·_Web-3A5A80?style=flat-square)
 ![typescript](https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square)

@@ -16,7 +16,7 @@ Tauri 的**签名自动更新器**升级；不能发布缺少签名或 `latest.j
 
 只修改 `package.json` 的 `.version`，它是**唯一版本源**：Vite 从这里注入 About 页面，
 `src-tauri/tauri.conf.json` 也直接引用该文件来生成 Windows 安装包和 updater 版本。
-`Cargo.toml` 的 crate 版本不参与桌面发行版本判断。
+`Cargo.toml` 的 crate 版本不参与桌面发行版本判断。同步 `package-lock.json` 顶层与根包的版本元数据；不要为改版本重算依赖。
 
 ```powershell
 # PowerShell 示例
@@ -62,8 +62,10 @@ if ($?) { npx tsc -b }
 ```
 
 - `npm run lint`：0 errors（warnings 可忽略，但不得新增 error）
-- `npx vitest run`：全绿（当前基线 629 tests / 41 files）
-- `npx tsc -b`：静默无输出 = 通过
+- `npx vitest run`：本次源码用例全绿；测试数量引用当次命令结果，不沿用历史基线。
+- `npx tsc -b`：以实际退出码 0 为通过，不以无输出推断完成。
+- `npm run test:cli` 与 `npm run test:release`：当次全部通过。
+- 涉及原生命令时，增加 Rust 测试及 Windows 隔离场景验证。
 
 ---
 
@@ -73,7 +75,8 @@ if ($?) { npx tsc -b }
 
 ```powershell
 # 先关掉正在运行的 CaILens（否则产物覆盖失败）
-Stop-Process -Name CaILens -Force -ErrorAction SilentlyContinue
+Get-Process -Name CaILens -ErrorAction SilentlyContinue
+# 如有运行中的窗口，先保存并正常关闭；不要自动强制终止用户进程。
 
 # 私钥是安全校验的一部分。它必须与 tauri.conf.json 中的 pubkey 配对；
 # 不要将私钥提交到仓库。
@@ -82,10 +85,13 @@ $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = "<生成密钥时的密码>"
 npm run tauri:build
 ```
 
+本地配置可关闭 `createUpdaterArtifacts`，此时只有本机验证包，不具备自动更新发布条件。
+公开发版必须用 CI 的签名配置生成签名及更新清单。复制脚本只选择当前完整版本，拒绝用旧安装包补缺。
+
 产物在 `release/`：
-- `CaILens.exe` — 绿色便携版（~21MB）
-- `CaILens_<版本>_x64-setup.exe` — NSIS 安装包（~17MB）
-- `CaILens_<版本>_x64-setup.exe.sig` — 安装包签名（自动更新必需）
+- `CaILens.exe` — 便携版，须连同 WebView2Loader.dll 和完整 cli/ 目录保留
+- `CaILens_<版本>_x64-setup.exe` — NSIS 安装包
+- `CaILens_<版本>_x64-setup.exe.sig` — 安装包签名（开启更新签名时生成，自动更新发布必需）
 
 ### 4b: CI 发版（推荐）
 
@@ -100,12 +106,7 @@ npm run tauri:build
 > 只信任这把公钥；若丢失其配对私钥或密码，无法通过自动更新给旧客户端换新密钥，
 > 只能让旧客户端手动安装一次新的基线版本。
 
-推送一个与 `package.json` **完全相同**的 `vX.Y.Z` tag，即自动触发 `.github/workflows/release.yml`：
-
-```powershell
-git tag vX.Y.Z
-git push origin vX.Y.Z
-```
+代码经授权推送后，在 GitHub Actions → Release → Run workflow 手动选择已验收的提交；当前 `.github/workflows/release.yml` 只配置 `workflow_dispatch`，推送 tag 不会自动触发发布。CI 使用 `src-tauri/tauri.release.conf.json` 开启更新签名产物，并从 `package.json` 创建相同版本的 tag。公开发布前先检查该版本未发布、签名 Secrets 已配置。
 
 CI 会自动：
 1. 构建并签名 Windows NSIS 安装包；

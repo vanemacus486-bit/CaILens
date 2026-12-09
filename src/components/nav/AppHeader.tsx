@@ -27,6 +27,7 @@ import { WindowControls } from './WindowControls'
 import { HoverMenu } from '@/components/ui/hover-menu'
 import { cycleActionFilter } from '@/lib/actionFilterCycle'
 import { CompactSidebar } from './CompactSidebar'
+import { fireAndForget } from '@/lib/fireAndForget'
 
 function formatYearMonth(date: Date, language: AppLanguage): string {
   const locale = LANGUAGE_LOCALE[language] ?? 'zh-CN'
@@ -40,11 +41,40 @@ function formatYearMonth(date: Date, language: AppLanguage): string {
  */
 const ICON_BTN =
   'w-[var(--icon-btn)] h-[var(--icon-btn)] flex items-center justify-center rounded-sm text-text-secondary ' +
-  'hover:text-text-primary hover:bg-surface-sunken active:bg-surface-sunken ' +
+  'hover:text-text-primary hover:bg-surface-hover active:bg-surface-hover ' +
   'cursor-pointer transition-colors duration-200 flex-shrink-0'
 const ICON_BTN_QUIET = ICON_BTN.replace('text-text-secondary', 'text-text-tertiary')
 const ICON_SIZE = 16
 const ICON_STROKE = 1.75
+
+/** 复盘视图 → 顶栏箭头步长 */
+type StatsStep = 'period' | 'year' | 'month' | 'week'
+function getStatsStep(view: string): StatsStep {
+  switch (view) {
+    case 'trend':   return 'period'
+    case 'heatmap': return 'year'
+    case 'sleep':   return 'month'
+    default:        return 'week'  // diet, hygiene
+  }
+}
+
+function shiftStatsDate(date: Date, step: StatsStep, period: string, dir: 1 | -1): Date {
+  switch (step) {
+    case 'period': {
+      const p = period === 'day' ? 'day' : period === 'month' ? 'month' : 'week'
+      switch (p) {
+        case 'day':   return addDays(date, dir)
+        case 'week':  return addWeeks(date, dir)
+        case 'month': return addMonths(date, dir)
+      }
+      break
+    }
+    case 'year':   return addYears(date, dir)
+    case 'month':  return addMonths(date, dir)
+    case 'week':   return addWeeks(date, dir)
+  }
+}
+
 
 export function AppHeader() {
   const location = useLocation()
@@ -97,38 +127,10 @@ export function AppHeader() {
 
 // ── 导航处理 ──
 
-/** 复盘视图 → 顶栏箭头步长 */
-type StatsStep = 'period' | 'year' | 'month' | 'week'
-function getStatsStep(view: string): StatsStep {
-  switch (view) {
-    case 'trend':   return 'period'
-    case 'heatmap': return 'year'
-    case 'sleep':   return 'month'
-    default:        return 'week'  // diet, hygiene
-  }
-}
-
-function shiftStatsDate(date: Date, step: StatsStep, period: string, dir: 1 | -1): Date {
-  switch (step) {
-    case 'period': {
-      const p = period === 'day' ? 'day' : period === 'month' ? 'month' : 'week'
-      switch (p) {
-        case 'day':   return addDays(date, dir)
-        case 'week':  return addWeeks(date, dir)
-        case 'month': return addMonths(date, dir)
-      }
-      break
-    }
-    case 'year':   return addYears(date, dir)
-    case 'month':  return addMonths(date, dir)
-    case 'week':   return addWeeks(date, dir)
-  }
-}
-
   const handlePrev = useCallback(() => {
     // history 语义：插件声明它只要前进/后退，主体不该在这条路径上什么都不做
     if (isHistory) {
-      navigate(-1)
+      fireAndForget(Promise.resolve(navigate(-1)), '返回上一页')
       return
     }
     if (isWeek) {
@@ -171,7 +173,7 @@ function shiftStatsDate(date: Date, step: StatsStep, period: string, dir: 1 | -1
 
   const handleNext = useCallback(() => {
     if (isHistory) {
-      navigate(1)
+      fireAndForget(Promise.resolve(navigate(1)), '前往下一页')
       return
     }
     if (isWeek) {
@@ -302,7 +304,7 @@ function shiftStatsDate(date: Date, step: StatsStep, period: string, dir: 1 | -1
         {yearMonthLabel && (
           <button
             onClick={handleBackToToday}
-            className="inline-flex items-center h-8 px-2.5 ml-1 rounded-sm font-sans text-sm text-text-secondary hover:text-text-primary hover:bg-surface-sunken active:bg-surface-sunken cursor-pointer transition-colors duration-200 select-none"
+            className="inline-flex items-center h-8 px-2.5 ml-1 rounded-sm font-sans text-sm text-text-secondary hover:text-text-primary hover:bg-surface-hover active:bg-surface-sunken cursor-pointer transition-colors duration-200 select-none"
             aria-label={t('nav.jumpToday')}
           >
             {yearMonthLabel}

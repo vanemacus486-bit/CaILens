@@ -32,6 +32,8 @@ pub struct HardwareAccelerationStatus {
 }
 
 fn read_settings(path: &Path) -> Result<DesktopSettings, String> {
+    crate::path_security::lexical(path)?;
+    crate::path_security::plain(path)?;
     match fs::read_to_string(path) {
         Ok(text) => serde_json::from_str(&text).map_err(|e| format!("Read desktop settings: {e}")),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(DesktopSettings::default()),
@@ -40,12 +42,11 @@ fn read_settings(path: &Path) -> Result<DesktopSettings, String> {
 }
 
 fn save_settings(path: &Path, settings: &DesktopSettings) -> Result<(), String> {
+    crate::path_security::lexical(path)?;
+    crate::path_security::plain(path)?;
     let dir = path.parent().ok_or("Invalid desktop settings path")?;
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let pending = path.with_extension("json.tmp");
-    fs::write(&pending, serde_json::to_vec_pretty(settings).map_err(|e| e.to_string())?)
-        .map_err(|e| e.to_string())?;
-    fs::rename(&pending, path).map_err(|e| e.to_string())
+    crate::path_security::atomic_write(path, &serde_json::to_vec_pretty(settings).map_err(|e| e.to_string())?)
 }
 
 pub fn initialize(app: &tauri::AppHandle) -> Result<(), String> {

@@ -31,6 +31,17 @@ jobs:
             throw 'Missing TAURI_SIGNING_PRIVATE_KEY. Add the updater signing secret before releasing.'
           }
 
+      - name: Verify release quality
+        run: |
+          npm run lint
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run test:cli
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run test:release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       # v__VERSION__ is replaced by tauri-action from package.json. The action
       # creates both the version tag and GitHub Release at the checked-out commit.
       - uses: tauri-apps/tauri-action@v1
@@ -40,6 +51,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tauriScript: npm run tauri
+          args: --config src-tauri/tauri.release.conf.json
           tagName: v__VERSION__
           releaseName: 'CaILens v__VERSION__'
           releaseCommitish: ${{ github.sha }}

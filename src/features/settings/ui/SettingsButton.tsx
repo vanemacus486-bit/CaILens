@@ -11,11 +11,11 @@ interface SettingsButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT: Record<Variant, string> = {
   primary:
-    'border-transparent bg-accent text-white hover:bg-accent-hover',
+    'border-transparent bg-accent-solid text-accent-contrast hover:bg-accent-solid-hover',
   secondary:
-    'border-border-subtle bg-surface-base text-text-secondary hover:border-border-default hover:bg-surface-sunken hover:text-text-primary',
+    'border-border-subtle bg-surface-base text-text-secondary hover:border-border-default hover:bg-surface-hover hover:text-text-primary',
   ghost:
-    'border-transparent bg-transparent text-text-tertiary hover:bg-surface-sunken hover:text-text-primary',
+    'border-transparent bg-transparent text-text-tertiary hover:bg-surface-hover hover:text-text-primary',
   danger:
     'border-event-rose-fill/30 bg-event-rose-bg/40 text-color-text-danger hover:bg-event-rose-bg/70',
 }

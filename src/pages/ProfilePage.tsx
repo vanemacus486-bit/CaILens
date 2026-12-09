@@ -34,8 +34,7 @@ export function ProfilePage() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault()
-        if (window.history.length > 1) navigate(-1)
-        else navigate('/week')
+        fireAndForget(Promise.resolve(window.history.length > 1 ? navigate(-1) : navigate('/week')), '返回日历')
       }
     }
     document.addEventListener('keydown', onKeyDown)

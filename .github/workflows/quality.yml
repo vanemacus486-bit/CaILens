@@ -25,5 +25,7 @@ jobs:
         run: npm test
       - name: CLI tests
         run: npm run test:cli
+      - name: Release artifact selection
+        run: npm run test:release
       - name: Type check and Web build
         run: npm run build

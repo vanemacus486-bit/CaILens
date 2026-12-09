@@ -84,7 +84,7 @@ function ChannelCard({ channel, t, language }: { channel: SponsorChannel; t: T; 
               style={copied ? { color: 'var(--color-text-success)' } : undefined}
               className={cn(
                 'inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-sans font-medium transition-colors duration-200 cursor-pointer border-none',
-                !copied && 'text-text-secondary hover:text-text-primary hover:bg-surface-sunken',
+                !copied && 'text-text-secondary hover:text-text-primary hover:bg-surface-hover',
               )}
               aria-label={t('support.copyLink')}
             >
@@ -93,7 +93,7 @@ function ChannelCard({ channel, t, language }: { channel: SponsorChannel; t: T; 
             </button>
             <button
               onClick={() => void open()}
-              className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-sans font-medium text-white bg-accent hover:bg-accent-hover transition-colors duration-200 cursor-pointer border-none"
+              className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-sans font-medium text-accent-contrast bg-accent-solid hover:bg-accent-solid-hover transition-colors duration-200 cursor-pointer border-none"
               aria-label={t('support.openLink')}
             >
               <ExternalLink size={13} strokeWidth={1.75} />

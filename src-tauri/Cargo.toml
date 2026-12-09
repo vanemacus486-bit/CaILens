@@ -29,7 +29,7 @@ tauri-plugin-process = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-notification = "2"
 notify = { version = "7", features = [] }
-tauri-plugin-http = { version = "2", features = ["unsafe-headers"] }
+tempfile = "=3.27.0"
 tauri-plugin-opener = "2"
 
 # 构建提速：对 webview 壳应用，激进 Rust 优化几乎不改善终端体验，却拖慢每次重打。

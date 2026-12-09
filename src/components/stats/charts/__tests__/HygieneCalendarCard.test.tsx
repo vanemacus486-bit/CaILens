@@ -30,8 +30,9 @@ describe('HygieneCalendarCard rendering', () => {
       <HygieneCalendarCard rangeEvents={events} activities={DEFAULT_HYGIENE_ACTIVITIES} language="zh" />,
     )
 
-    // 时刻轴上恰好一个色点
-    expect(container.querySelectorAll('.wta-mark').length).toBe(1)
+    // 时刻图上恰好一张记录卡（与饮食同一骨架）
+    expect(container.querySelectorAll('.diet-meal').length).toBe(1)
+    expect(container.querySelectorAll('.diet-day-column').length).toBe(7)
     // 明细里出现事件标题（区别于图例中固定的"护肤"）
     expect(getAllByText('晨间护肤').length).toBeGreaterThan(0)
   })
@@ -54,6 +55,6 @@ describe('HygieneCalendarCard rendering', () => {
       <HygieneCalendarCard rangeEvents={[plain]} activities={DEFAULT_HYGIENE_ACTIVITIES} language="zh" />,
     )
 
-    expect(container.querySelectorAll('.wta-mark').length).toBe(1)
+    expect(container.querySelectorAll('.diet-meal').length).toBe(1)
   })
 })

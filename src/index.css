@@ -14,9 +14,14 @@
 
 /* ── Light mode ─────────────────────────────────────────── */
 :root {
+  color-scheme: light;
+
+  /* 海拔：sunken(凹陷) < base(桌面) < raised(纸面) < hover < overlay(浮层) */
   --surface-base:    #F1EBE0;
   --surface-raised:  #FBFAF6;
   --surface-sunken:  #F4F1E9;
+  --surface-hover:   #F4F1E9;
+  --surface-overlay: #FFFDF7;
 
   --border-subtle:   #e2ddd5;
   --border-default:  #ccc7be;
@@ -31,6 +36,17 @@
   --accent:          #c47a5a;
   --accent-hover:    #b16e50;
   --accent-light:    #eee0d6;
+  /* 实心强调（按钮底）：浅色沿用原值不动；深色单独给足白字对比度 */
+  --accent-solid:       #c47a5a;
+  --accent-solid-hover: #b16e50;
+  --accent-contrast:    #FFFFFF;
+
+  /* 边缘高光：浅色是白，深色必须退成极淡的暖白，否则像一圈发光的塑料边 */
+  --edge-highlight:      color-mix(in srgb, #FFFFFF 46%, transparent);
+  --edge-highlight-soft: color-mix(in srgb, #FFFFFF 20%, transparent);
+
+  --shadow-event:      0 5px 12px color-mix(in srgb, #352B20 12%, transparent), inset 0 1px 0 var(--edge-highlight);
+  --shadow-event-open: 0 10px 24px color-mix(in srgb, #352B20 15%, transparent), inset 0 1px 0 var(--edge-highlight);
 
   --time-line:       #c47a5a;
 
@@ -111,86 +127,102 @@
   --tracking-caps:     0.04em;
 }
 
-/* ── Dark mode (neutral gray) ──────────────────────────── */
+/* ── Dark mode（暖炭，越靠上层越浅） ──────────────────────
+   旧版把 --surface-raised 写成纯黑 #000000，比底色 #2A2722 还深：
+   卡片、画布、菜单全部陷进背景里，所以看着"脏、闷、分不出层级"。
+   现在严格按海拔递增，并给事件块补回色相底（旧版全是同一块 base）。 */
 .dark {
-  --surface-base:    #2A2722;
-  --surface-raised:  #000000;
-  --surface-sunken:  #211E1A;
+  color-scheme: dark;
 
-  --border-subtle:   #46413A;
-  --border-default:  #565045;
-  --grid-line:          rgba(240,230,215,0.08);
-  --grid-line-date-sep: rgba(240,230,215,0.13);
+  --surface-sunken:  #1E1A16;
+  --surface-base:    #252019;
+  --surface-raised:  #2E2923;
+  --surface-hover:   #38322B;
+  --surface-overlay: #3D372F;
 
-  --text-primary:    #ECE7DD;
-  --text-secondary:  #B5ADA0;
-  --text-tertiary:   #8C8478;
-  --text-quaternary: #635C50;
+  --border-subtle:   #443C33;
+  --border-default:  #564D41;
+  --grid-line:          rgba(237,229,213,0.10);
+  --grid-line-date-sep: rgba(237,229,213,0.17);
 
-  --accent:          #DE9270;
-  --accent-hover:    #E8A07E;
-  --accent-light:    #3A2C22;
+  --text-primary:    #EDE7DC;
+  --text-secondary:  #BDB4A6;
+  --text-tertiary:   #968E7F;
+  --text-quaternary: #6B6458;
 
-  --time-line:       #DE9270;
+  --accent:          #E8A183;
+  --accent-hover:    #F0B191;
+  --accent-light:    #3A2A20;
+  --accent-solid:       #A94E2C;
+  --accent-solid-hover: #B85A35;
+  --accent-contrast:    #FFFFFF;
 
-  --event-accent-bg:   var(--surface-base);
-  --event-accent-text: #E0966F;
-  --event-accent-fill: #E0966F;
-  --event-sage-bg:     var(--surface-base);
-  --event-sage-text:   #9DBE93;
-  --event-sage-fill:   #9DBE93;
-  --event-sand-bg:     var(--surface-base);
-  --event-sand-text:   #CDB87C;
-  --event-sand-fill:   #CDB87C;
-  --event-sky-bg:      var(--surface-base);
-  --event-sky-text:    #94AEBC;
-  --event-sky-fill:    #94AEBC;
-  --event-rose-bg:     var(--surface-base);
-  --event-rose-text:   #D09AA0;
-  --event-rose-fill:   #D09AA0;
-  --event-stone-bg:    var(--surface-base);
-  --event-stone-text:  #ADA89F;
-  --event-stone-fill:  #ADA89F;
+  --time-line:       #E8A183;
 
-  --bg-cell-empty: #252219;
+  --edge-highlight:      color-mix(in srgb, #F5EADC 9%, transparent);
+  --edge-highlight-soft: color-mix(in srgb, #F5EADC 5%, transparent);
+  --shadow-event:      0 4px 14px color-mix(in srgb, #000000 45%, transparent), inset 0 1px 0 var(--edge-highlight);
+  --shadow-event-open: 0 10px 26px color-mix(in srgb, #000000 55%, transparent), inset 0 1px 0 var(--edge-highlight);
+
+  /* 事件色：fill 提亮保证在炭底上可读，bg 用 16% 混入纸面而不是直接铺 base */
+  --event-accent-bg:   color-mix(in srgb, #E8A183 16%, var(--surface-raised));
+  --event-accent-text: #E8A183;
+  --event-accent-fill: #E8A183;
+  --event-sage-bg:     color-mix(in srgb, #A9C79A 16%, var(--surface-raised));
+  --event-sage-text:   #A9C79A;
+  --event-sage-fill:   #A9C79A;
+  --event-sand-bg:     color-mix(in srgb, #D9C083 16%, var(--surface-raised));
+  --event-sand-text:   #D9C083;
+  --event-sand-fill:   #D9C083;
+  --event-sky-bg:      color-mix(in srgb, #9DBCCB 16%, var(--surface-raised));
+  --event-sky-text:    #9DBCCB;
+  --event-sky-fill:    #9DBCCB;
+  --event-rose-bg:     color-mix(in srgb, #DFA6AC 16%, var(--surface-raised));
+  --event-rose-text:   #DFA6AC;
+  --event-rose-fill:   #DFA6AC;
+  --event-stone-bg:    color-mix(in srgb, #B3ADA2 14%, var(--surface-raised));
+  --event-stone-text:  #B3ADA2;
+  --event-stone-fill:  #B3ADA2;
+
+  --bg-cell-empty: #2A251F;
 
   /* Stats shell (dark) */
   --stats-shell-bg:        var(--surface-base);
   --stats-shell-ink-1:     var(--text-primary);
   --stats-shell-ink-2:     var(--text-secondary);
   --stats-shell-ink-3:     var(--text-tertiary);
-  --stats-shell-rule:      rgba(240,230,215,0.08);
-  --stats-shell-pill-bg:   var(--surface-raised);
+  --stats-shell-rule:      rgba(237,229,213,0.10);
+  --stats-shell-pill-bg:   var(--surface-overlay);
   --stats-shell-pill-text: var(--text-tertiary);
 
-  /* Year heatmap (dark) */
+  /* Year heatmap (dark) — 卡片比画布高一档，空格子退成真正的凹陷 */
   --heatmap-bg:            var(--surface-base);
-  --heatmap-bg-card:       var(--surface-raised);
-  --heatmap-bg-cell-empty: #252219;
+  --heatmap-bg-card:       var(--surface-overlay);
+  --heatmap-bg-cell-empty: #2A251F;
   --heatmap-ink-1:         var(--text-primary);
   --heatmap-ink-2:         var(--text-secondary);
   --heatmap-ink-3:         var(--text-tertiary);
-  --heatmap-rule:          rgba(240,230,215,0.08);
+  --heatmap-rule:          rgba(237,229,213,0.10);
 
   /* Chart colors */
-  --chart-grid:       #3A352E;
-  --chart-budget-line: #8a7a4a;
+  --chart-grid:        #3A342C;
+  --chart-budget-line: #C6A96A;
 
   --c-active: var(--event-accent-fill);
 
-  --color-text-success:  #5eaa74;
-  --color-text-danger:   #d06464;
-  --color-bg-danger:    #3A2020;
+  --color-text-success:  #7FC08F;
+  --color-text-danger:   #E88B84;
+  --color-bg-danger:    #3A2420;
   --color-bg-danger-solid: #E81123;
   --color-bg-danger-solid-press: #C50F1F;
-  --color-bg-info:       #2A3040;
-  --color-text-info:     #90B8D8;
+  --color-bg-info:       #24303C;
+  --color-text-info:     #9CC0DE;
 
-  --color-text-positive: #82a050;
-  --color-bg-positive:   #1E2E18;
-  --color-text-negative: #B09070;
-  --color-bg-negative:   #2E2820;
-  --color-text-warning:  #c4a048;
+  --color-text-positive: #A6C46E;
+  --color-bg-positive:   #26301D;
+  --color-text-negative: #C99C74;
+  --color-bg-negative:   #302720;
+  --color-text-warning:  #D3B06A;
   --color-bg-warning:    #3A3020;
 
   --shadow-pill:       0 1px 3px rgba(0,0,0,0.15);
@@ -527,8 +559,8 @@ body.resizing-event .overflow-y-auto {
 
 /* Shared "lit-from-above" top highlight for raised surfaces (cards, mind-map nodes).
    Mirrors the nav bar's material so the whole app shares one lighting model. */
-:root { --surface-lit: rgba(255,255,255,0.72); }
-.dark { --surface-lit: rgba(255,250,240,0.06); }
+:root { --surface-lit: color-mix(in srgb, #FFFFFF 72%, transparent); }
+.dark { --surface-lit: color-mix(in srgb, #F5EADC 6%, transparent); }
 
 /* ── Navigation bar — light toolbar ────────────────────── */
 /* Flat with the cream body; a hairline bottom border is the only separation.
@@ -758,10 +790,10 @@ body {
 }
 
 .week-date-number.is-today {
-  border-color: color-mix(in srgb, var(--accent) 72%, var(--surface-raised));
-  background: var(--accent);
-  color: #fff;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2);
+  border-color: color-mix(in srgb, var(--accent-solid) 72%, var(--surface-raised));
+  background: var(--accent-solid);
+  color: var(--accent-contrast);
+  box-shadow: inset 0 1px 0 var(--edge-highlight-soft);
 }
 
 /* Column bodies keep a faint future tint; the date header does not — a
@@ -777,10 +809,10 @@ body {
 .event-block-hit-target[data-density='dense'] {
   overflow: visible;
   margin-block: 1px;
-  border-top: 1px solid color-mix(in srgb, white 46%, transparent);
+  border-top: 1px solid var(--edge-highlight);
   border-right: 1px solid color-mix(in srgb, var(--ink) 5%, transparent);
   border-bottom: 1px solid color-mix(in srgb, var(--ink) 7%, transparent);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2);
+  box-shadow: inset 0 1px 0 var(--edge-highlight-soft);
 }
 
 .event-block-hit-target[data-density='dense']::after {
@@ -822,7 +854,7 @@ body {
   padding-inline: 16px;
   border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 76%, transparent);
   background: color-mix(in srgb, var(--surface-base) 90%, transparent);
-  box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.24);
+  box-shadow: inset 0 -1px 0 var(--edge-highlight-soft);
   backdrop-filter: blur(18px) saturate(1.1);
 }
 
@@ -876,7 +908,7 @@ body {
 }
 
 .week-canvas--calendar .week-date-number.is-today {
-  box-shadow: 0 2px 5px color-mix(in srgb, var(--accent) 28%, transparent), inset 0 1px 0 rgb(255 255 255 / 0.22);
+  box-shadow: 0 2px 5px color-mix(in srgb, var(--accent) 28%, transparent), inset 0 1px 0 var(--edge-highlight-soft);
 }
 
 .time-grid {
@@ -900,25 +932,25 @@ body {
 }
 
 .event-block-hit-target:not([data-density='dense']) {
-  border-top: 1px solid color-mix(in srgb, white 46%, transparent);
+  border-top: 1px solid var(--edge-highlight);
   border-right: 1px solid color-mix(in srgb, var(--ink) 5%, transparent);
   border-bottom: 1px solid color-mix(in srgb, var(--ink) 7%, transparent);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2);
+  box-shadow: inset 0 1px 0 var(--edge-highlight-soft);
   transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 180ms ease-out, filter 180ms ease-out !important;
 }
 
 .event-block-hit-target:not([data-density='dense']):hover {
   filter: saturate(1.04) brightness(1.01);
-  box-shadow: 0 5px 12px rgb(53 43 32 / 0.12), inset 0 1px 0 rgb(255 255 255 / 0.28);
+  box-shadow: var(--shadow-event);
   transform: translateY(-1px) !important;
 }
 
 .event-block-hit-target[data-open='true'] {
-  box-shadow: 0 10px 24px rgb(53 43 32 / 0.15), inset 0 1px 0 rgb(255 255 255 / 0.32) !important;
+  box-shadow: var(--shadow-event-open) !important;
 }
 
 .dark .app-header.nav-bar {
-  box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.025);
+  box-shadow: inset 0 -1px 0 var(--edge-highlight-soft);
 }
 
 .dark .week-canvas--calendar {
@@ -1013,10 +1045,17 @@ body {
 
 .review-page-content {
   padding: 10px 12px 16px;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .review-canvas {
-  min-height: calc(100vh - 92px);
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   padding: 28px clamp(20px, 3vw, 42px) 36px !important;
   border-color: color-mix(in srgb, var(--border-subtle) 86%, transparent) !important;
   border-radius: 20px !important;
@@ -1025,8 +1064,10 @@ body {
 }
 
 .review-canvas .stats-header-b3 {
+  width: 100%;
+  max-width: 1100px;
   min-height: 84px;
-  margin-bottom: 26px;
+  margin: 0 auto 26px;
   padding-bottom: 20px;
   border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 74%, transparent);
 }
@@ -1137,13 +1178,13 @@ body {
 .visual-style-card {
   min-height: 178px;
   border-radius: 14px !important;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.38);
+  box-shadow: inset 0 1px 0 var(--surface-lit);
   transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 180ms ease-out, border-color 180ms ease-out !important;
 }
 
 .visual-style-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 9px 20px rgb(62 48 36 / 0.1), inset 0 1px 0 rgb(255 255 255 / 0.48);
+  box-shadow: 0 9px 20px rgb(62 48 36 / 0.1), inset 0 1px 0 var(--surface-lit);
 }
 
 .visual-style-card:focus-visible {

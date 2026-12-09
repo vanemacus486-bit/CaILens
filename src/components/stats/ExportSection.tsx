@@ -81,7 +81,7 @@ export function ExportSection({ language, embedded = false }: ExportSectionProps
           <button
             key={fmt}
             onClick={() => doExport(fmt.toLowerCase() as 'csv' | 'json')}
-            className="bg-surface-base border border-border-default px-[18px] py-2 text-xs font-sans font-medium text-text-secondary cursor-pointer rounded-sm transition-colors duration-200 hover:bg-surface-sunken hover:border-border-default hover:text-text-primary"
+            className="bg-surface-base border border-border-default px-[18px] py-2 text-xs font-sans font-medium text-text-secondary cursor-pointer rounded-sm transition-colors duration-200 hover:bg-surface-hover hover:border-border-default hover:text-text-primary"
           >
             {expClk === fmt.toLowerCase() ? '已准备 ✓' : `导出为 ${fmt}`}
           </button>
@@ -91,7 +91,7 @@ export function ExportSection({ language, embedded = false }: ExportSectionProps
         <button
           onClick={doExportIcs}
           disabled={icsBusy}
-          className="inline-flex items-center gap-1.5 bg-surface-base border border-border-default px-[18px] py-2 text-xs font-sans font-medium text-text-secondary cursor-pointer rounded-sm transition-colors duration-200 hover:bg-surface-sunken hover:border-border-default hover:text-text-primary disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 bg-surface-base border border-border-default px-[18px] py-2 text-xs font-sans font-medium text-text-secondary cursor-pointer rounded-sm transition-colors duration-200 hover:bg-surface-hover hover:border-border-default hover:text-text-primary disabled:opacity-50"
         >
           <Calendar size={12} strokeWidth={1.75} />
           {icsBusy ? '生成中…' : '导出为 ICS'}
@@ -100,7 +100,7 @@ export function ExportSection({ language, embedded = false }: ExportSectionProps
         {/* .cailens encrypted export */}
         <button
           onClick={() => setEncDialogOpen(true)}
-          className="inline-flex items-center gap-1.5 bg-surface-base border border-border-default px-[18px] py-2 text-xs font-sans font-medium text-text-secondary cursor-pointer rounded-sm transition-colors duration-200 hover:bg-surface-sunken hover:border-border-default hover:text-text-primary"
+          className="inline-flex items-center gap-1.5 bg-surface-base border border-border-default px-[18px] py-2 text-xs font-sans font-medium text-text-secondary cursor-pointer rounded-sm transition-colors duration-200 hover:bg-surface-hover hover:border-border-default hover:text-text-primary"
         >
           <Lock size={12} strokeWidth={1.75} />
           {'加密导出 (.cailens)'}

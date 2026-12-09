@@ -8,7 +8,8 @@
  * 这里不再有任何关于具体插件的分支或注释。
  */
 
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { fireAndForget } from '@/lib/fireAndForget'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Settings } from 'lucide-react'
 import { useAppSettingsStore } from '@/stores/settingsStore'
@@ -38,24 +39,27 @@ export function CompactSidebar() {
   const dayMarks = useAppSettingsStore((s) => s.settings.dayMarks) ?? EMPTY_DAY_MARKS
   const { activeMode, navItems, handleModeChange, shortcutHints } = useDomainNav()
   const t = useT()
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000)
+    return () => clearInterval(timer)
+  }, [])
 
   const isWeek = location.pathname.startsWith('/week') || location.pathname === '/'
 
   const handleOpenSettings = () => {
-    import('@/stores/uiStore').then(({ useUIStore }) => {
-      void useUIStore.getState().openSettings()
-    })
+    fireAndForget(import('@/stores/uiStore').then(({ useUIStore }) => useUIStore.getState().openSettings()), '打开设置')
   }
 
   // ── /week 提醒 ──
   const reminders = useMemo(() => {
     if (!isWeek) return []
-    return upcomingMarks(dayMarks, Date.now()).slice(0, 5)
-  }, [isWeek, dayMarks])
+    return upcomingMarks(dayMarks, now).slice(0, 5)
+  }, [isWeek, dayMarks, now])
 
   const handleReminderClick = (dateMs: number) => {
     const ws = getWeekStart(new Date(dateMs), 1)
-    navigate(`/week?week=${formatISODate(ws)}&highlight=${formatISODate(new Date(dateMs))}`)
+    fireAndForget(Promise.resolve(navigate(`/week?week=${formatISODate(ws)}&highlight=${formatISODate(new Date(dateMs))}`)), '打开提醒日期')
   }
 
   const btnBase =
@@ -102,7 +106,7 @@ export function CompactSidebar() {
               />
               <span className="flex-1 truncate text-text-primary min-w-0">{mark.label}</span>
               <span className="text-text-tertiary flex-shrink-0">
-                {formatRelativeDay(mark.date, Date.now(), language)}
+                {formatRelativeDay(mark.date, now, language)}
               </span>
             </button>
           ))}

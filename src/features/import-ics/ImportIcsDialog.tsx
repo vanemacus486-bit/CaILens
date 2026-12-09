@@ -40,7 +40,7 @@ export function ImportIcsDialog({ open, onOpenChange }: ImportIcsDialogProps) {
   const searchInputRef = useRef<HTMLInputElement>(null)
 
   const categories = useCategoryStore((s) => s.categories)
-  const CATEGORY_ORDER = categories.filter((c) => !c.deletedAt).map((c) => c.id)
+  const CATEGORY_ORDER = useMemo(() => categories.filter((c) => !c.deletedAt).map((c) => c.id), [categories])
     const importParsedEvents = useEventStore((s) => s.importParsedEvents)
 
     // Build stable index lookup for individual event overrides
@@ -189,7 +189,7 @@ export function ImportIcsDialog({ open, onOpenChange }: ImportIcsDialogProps) {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
 
       const num = parseInt(e.key)
-      if (num < 1 || num > 6) return
+      if (!Number.isInteger(num) || num < 1 || num > 6 || num > CATEGORY_ORDER.length) return
 
       e.preventDefault()
       const catId = CATEGORY_ORDER[num - 1]
@@ -206,7 +206,7 @@ export function ImportIcsDialog({ open, onOpenChange }: ImportIcsDialogProps) {
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [status, filteredGroups])
+  }, [status, filteredGroups, CATEGORY_ORDER])
 
   const toggleExpand = (title: string) => {
     setExpandedTitle((prev) => (prev === title ? null : title))
@@ -356,7 +356,7 @@ export function ImportIcsDialog({ open, onOpenChange }: ImportIcsDialogProps) {
                     onClick={applyAllSuggestions}
                     className={cn(
                       'flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-sans flex-shrink-0',
-                      'bg-surface-raised hover:bg-surface-sunken text-text-primary',
+                      'bg-surface-raised hover:bg-surface-hover text-text-primary',
                       'transition-colors duration-200',
                     )}
                   >
@@ -415,7 +415,7 @@ export function ImportIcsDialog({ open, onOpenChange }: ImportIcsDialogProps) {
                               type="button"
                               onClick={() => toggleExpand(g.title)}
                               className={cn(
-                                'p-0.5 rounded-sm hover:bg-surface-sunken transition-colors',
+                                'p-0.5 rounded-sm hover:bg-surface-hover transition-colors',
                                 'text-text-tertiary hover:text-text-secondary',
                               )}
                             >

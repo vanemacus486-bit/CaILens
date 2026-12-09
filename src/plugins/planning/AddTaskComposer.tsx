@@ -28,7 +28,7 @@ export function AddTaskTrigger({ onClick }: { onClick: () => void }) {
 export interface AddTaskComposerProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  onSave: (fields: { title: string; description?: string; dueDate?: number | null; repeatPattern?: 'daily' | null }) => void
+  onSave: (fields: { title: string; description?: string; dueDate?: number | null; repeatPattern?: 'daily' | null }) => void | Promise<void>
   defaultRepeat?: 'daily' | null
   /** 每次顶部触发器被点击时自增；用于把（可能已滚出视口的）底部编辑器重新聚焦/滚回视野 */
   focusNonce?: number
@@ -40,6 +40,9 @@ export function AddTaskComposer({ open, onOpenChange, onSave, defaultRepeat, foc
   const [dueDate, setDueDate] = useState<number | null>(null)
   const [repeat, setRepeat] = useState<'daily' | null>(defaultRepeat ?? null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const savingRef = useRef(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   // 展开时（或顶部触发器被再次点击时）自动聚焦，并把底部编辑器滚入视口
   useEffect(() => {
@@ -57,27 +60,36 @@ export function AddTaskComposer({ open, onOpenChange, onSave, defaultRepeat, foc
     setRepeat(defaultRepeat ?? null)
   }, [defaultRepeat])
 
-  const handleSave = useCallback(() => {
+  const handleSave = useCallback(async () => {
     const trimmed = title.trim()
-    if (!trimmed) return
-    onSave({ title: trimmed, description: description || undefined, dueDate, repeatPattern: repeat })
-    // 保存后重置但保持打开（Google Tasks 行为），便于连续录入
-    setTitle('')
-    setDescription('')
-    setDueDate(null)
-    setRepeat(defaultRepeat ?? null)
-    requestAnimationFrame(() => inputRef.current?.focus())
-  }, [title, description, dueDate, repeat, onSave, defaultRepeat])
+    if (!trimmed || savingRef.current) return
+    savingRef.current = true
+    setSaving(true)
+    setError(null)
+    try {
+      await onSave({ title: trimmed, description: description || undefined, dueDate, repeatPattern: repeat })
+      // 落盘成功后才清空；保持打开，便于连续录入。
+      reset()
+      requestAnimationFrame(() => inputRef.current?.focus())
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '保存任务失败，请重试')
+    } finally {
+      savingRef.current = false
+      setSaving(false)
+    }
+  }, [title, description, dueDate, repeat, onSave, reset])
 
   const handleCancel = useCallback(() => {
+    if (savingRef.current) return
     onOpenChange(false)
     reset()
+    setError(null)
   }, [onOpenChange, reset])
 
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
-      handleSave()
+      void handleSave()
     }
     if (e.key === 'Escape') {
       e.preventDefault()
@@ -93,7 +105,8 @@ export function AddTaskComposer({ open, onOpenChange, onSave, defaultRepeat, foc
 
   return (
     <div className="plan-composer px-4 pb-3 pt-2">
-      <div className="rounded-lg border border-border-subtle bg-surface-raised p-3 space-y-2">
+      <fieldset disabled={saving} className="min-w-0 rounded-lg border border-border-subtle bg-surface-raised p-3 space-y-2">
+        {error && <p role="alert" className="text-xs text-color-text-danger">{error}</p>}
         {/* 标题行：○ + 输入框 */}
         <div className="flex items-start gap-3">
           <Circle size={18} className="mt-1 shrink-0 text-text-tertiary/40" />
@@ -166,19 +179,19 @@ export function AddTaskComposer({ open, onOpenChange, onSave, defaultRepeat, foc
           <div className="flex items-center gap-2">
             <button
               onClick={handleCancel}
-              className="text-xs font-sans px-2.5 py-1 rounded-md text-text-secondary hover:bg-surface-sunken transition-colors"
+              className="text-xs font-sans px-2.5 py-1 rounded-md text-text-secondary hover:bg-surface-hover transition-colors"
             >
               取消
             </button>
             <button
-              onClick={handleSave}
-              className="text-xs font-sans px-2.5 py-1 rounded-md bg-accent text-white hover:bg-accent/90 transition-colors"
+              onClick={() => { void handleSave() }}
+              className="text-xs font-sans px-2.5 py-1 rounded-md bg-accent-solid text-accent-contrast hover:bg-accent-solid-hover transition-colors"
             >
               保存
             </button>
           </div>
         </div>
-      </div>
+      </fieldset>
     </div>
   )
 }

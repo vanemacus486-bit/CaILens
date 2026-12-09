@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useAppSettingsStore } from '@/stores/settingsStore'
 import { cn } from '@/lib/utils'
+import { fireAndForget } from '@/lib/fireAndForget'
 import { collectNavItems } from './registry'
 
 /**
@@ -72,7 +73,7 @@ export function PluginNav({ compact = false, className, onClickItem }: PluginNav
             key={`${item.pluginId}:${item.to}`}
             type="button"
             onClick={() => {
-              navigate(item.to)
+              fireAndForget(Promise.resolve(navigate(item.to)), '打开插件')
               onClickItem?.()
             }}
             aria-current={active ? 'page' : undefined}
@@ -81,7 +82,7 @@ export function PluginNav({ compact = false, className, onClickItem }: PluginNav
               'flex cursor-pointer items-center gap-2 rounded-lg border-none bg-transparent text-left transition-colors duration-200',
               compact ? 'h-9 w-9 justify-center' : 'px-3 py-1.5',
               active
-                ? 'bg-surface-sunken text-text-primary'
+                ? 'bg-surface-hover text-text-primary'
                 : 'text-text-secondary hover:bg-surface-raised hover:text-text-primary',
             )}
           >

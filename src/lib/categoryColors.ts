@@ -30,8 +30,10 @@ export function installCategoryColors(store: {
       }
       for (const role of roles) {
         const key = `--event-${c.id}-${role}`
+        // bg 混进画布（--surface-raised）而不是桌面底色：事件块贴在画布上，
+        // 混桌面底色会让它比周围更暗，深色下尤其像一块脏补丁。
         const color = c.color.startsWith('#')
-          ? role === 'bg' ? `color-mix(in srgb, ${c.color} 18%, var(--surface-base))` : c.color
+          ? role === 'bg' ? `color-mix(in srgb, ${c.color} 18%, var(--surface-raised))` : c.color
           : palette.get(`${c.color}-${role}`) || '#8e8e8e'
         root.style.setProperty(key, color)
         overrides.add(key)

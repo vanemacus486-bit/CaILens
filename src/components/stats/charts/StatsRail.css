@@ -1,0 +1,8 @@
+.stats-rail-horizontal { display:flex; align-items:center; flex-wrap:wrap; gap:8px 14px; }
+.stats-rail-dot { display:inline-flex; align-items:center; gap:6px; min-height:28px; padding:2px 0; border:0; background:transparent; cursor:pointer; font:11px/1.4 var(--font-ui); }
+.stats-rail-dot::before { content:''; width:7px; height:7px; flex:none; border-radius:50%; background:currentColor; }
+.stats-rail-label { color:var(--text-secondary); }
+.stats-rail-dot-inactive { opacity:.4; }
+.stats-rail-dot-active { opacity:1; }
+.stats-rail-dot:hover { opacity:1; }
+.stats-rail-dot:focus-visible { outline:2px solid var(--accent); outline-offset:3px; border-radius:3px; }

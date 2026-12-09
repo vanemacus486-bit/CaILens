@@ -165,13 +165,13 @@ export function MonthView({
                     min-h-[80px] p-1.5 border-b border-r border-border-subtle
                     ${!cell.isCurrentMonth ? 'opacity-30' : ''}
                     ${isToday_ ? 'bg-accent/5' : ''}
-                    hover:bg-surface-sunken/50 transition-colors duration-150 cursor-pointer
+                    hover:bg-surface-hover/50 transition-colors duration-150 cursor-pointer
                   `}
                 >
                   <div
                     className={`
                       w-6 h-6 flex items-center justify-center rounded-full font-sans text-xs
-                      ${isToday_ ? 'bg-accent text-white font-medium' : 'text-text-secondary'}
+                      ${isToday_ ? 'bg-accent-solid text-accent-contrast font-medium' : 'text-text-secondary'}
                     `}
                   >
                     {cell.day > 0 ? cell.day : ''}

@@ -1,4 +1,7 @@
 mod fs_commands;
+mod path_security;
+mod storage_root;
+mod export_commands;
 mod desktop_settings;
 mod cli_commands;
 
@@ -38,6 +41,7 @@ pub fn run() {
     tauri::Builder::default()
         .setup(move |app| {
             desktop_settings::initialize(app.handle()).map_err(std::io::Error::other)?;
+            storage_root::initialize(app.handle()).map_err(std::io::Error::other)?;
             #[cfg(target_os = "windows")]
             {
                 main_config.additional_browser_args = Some(desktop_settings::browser_args(app.handle()));
@@ -87,6 +91,7 @@ pub fn run() {
             }
         })
         .manage(QuickCaptureState::new())
+        .manage(fs_commands::WatcherState::default())
         .invoke_handler(tauri::generate_handler![
             fs_commands::read_dir_recursive,
             fs_commands::read_dir_with_content,
@@ -97,6 +102,9 @@ pub fn run() {
             fs_commands::get_next_sequence,
             fs_commands::watch_dir,
             fs_commands::stop_watching,
+            storage_root::get_storage_root,
+            storage_root::select_storage_root,
+            export_commands::export_text_file,
             open_settings_window,
             desktop_settings::get_hardware_acceleration,
             desktop_settings::set_hardware_acceleration,

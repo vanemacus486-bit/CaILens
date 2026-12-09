@@ -92,14 +92,14 @@ export function CommandPalette() {
       id: 'today',
       label: '前往本周',
       shortcut: shortcutDisplay.goToThisWeek,
-      invoke: () => { navigate('/'); close() },
+      invoke: () => { fireAndForget(Promise.resolve(navigate('/')), '前往本周'); close() },
     },
     // 域跳转命令由 registry 生成：关闭插件后对应命令自动消失
     ...collectDomains(settings.enabledPlugins ?? {}).map(({ domain }) => ({
       id: `domain-${domain.id}`,
       label: `前往${domain.labelKey ? translate(domain.labelKey as TranslationKey, settings.language) : domain.label}`,
       shortcut: `Alt+${domain.shortcutOrder}`,
-      invoke: () => { navigate(domain.to); close() },
+      invoke: () => { fireAndForget(Promise.resolve(navigate(domain.to)), '打开功能'); close() },
     })),
     {
       id: 'settings',
@@ -151,7 +151,7 @@ export function CommandPalette() {
   const handleInputChange = useCallback((value: string) => {
     setQuery(value)
     if (debounceRef.current) clearTimeout(debounceRef.current)
-    debounceRef.current = setTimeout(() => doSearch(value), 300)
+    debounceRef.current = setTimeout(() => { void doSearch(value) }, 300)
   }, [doSearch])
 
   useEffect(() => {
@@ -181,7 +181,7 @@ export function CommandPalette() {
     close()
     const weekStart = getWeekStart(new Date(event.startTime), 1)
     const weekStr = formatISODate(weekStart)
-    navigate(`/?week=${weekStr}&openEvent=${event.id}`)
+    fireAndForget(Promise.resolve(navigate(`/?week=${weekStr}&openEvent=${event.id}`)), '打开搜索结果')
   }, [close, navigate])
 
   // Determine if we're showing commands or events or neither
@@ -241,7 +241,7 @@ export function CommandPalette() {
                   onClick={cmd.invoke}
                   className={cn(
                     'w-full flex items-center justify-between px-3.5 py-2.5 text-left',
-                    'hover:bg-surface-sunken transition-colors duration-150',
+                    'hover:bg-surface-hover transition-colors duration-150',
                   )}
                 >
                   <span className="text-sm font-sans text-text-primary">
@@ -268,7 +268,7 @@ export function CommandPalette() {
                 onClick={() => handleResultClick(event)}
                 className={cn(
                   'w-full flex items-start gap-2.5 px-3.5 py-2.5 text-left',
-                  'hover:bg-surface-sunken transition-colors duration-150',
+                  'hover:bg-surface-hover transition-colors duration-150',
                 )}
               >
                 <span

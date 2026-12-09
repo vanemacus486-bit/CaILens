@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { MapPin, Trash2, Pencil } from 'lucide-react'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import {
@@ -93,8 +93,7 @@ export function EventDetailCard({ event, anchorEl, onEdit, onDelete, onClose }: 
   const [showCancelSeries, setShowCancelSeries] = useState(false)
   const en = useAppSettingsStore(s => s.settings.language) === 'en'
 
-  const virtualRef = useRef<HTMLElement>(null!)
-  virtualRef.current = anchorEl
+  const virtualRef = useMemo(() => ({ current: anchorEl }), [anchorEl])
 
   const isEmpty = !event.title.trim()
 
@@ -114,8 +113,8 @@ export function EventDetailCard({ event, anchorEl, onEdit, onDelete, onClose }: 
             backgroundColor: 'color-mix(in srgb, var(--surface-raised) 72%, transparent)',
             backdropFilter: 'blur(16px) saturate(1.3)',
             WebkitBackdropFilter: 'blur(16px) saturate(1.3)',
-            borderColor: 'rgba(255,255,255,0.4)',
-            boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.35), var(--shadow-card-float)',
+            borderColor: 'var(--border-subtle)',
+            boxShadow: 'inset 0 1px 0 var(--edge-highlight-soft), var(--shadow-card-float)',
           }}
           onPointerDownOutside={e => { if (showConfirm || showCancelSeries) e.preventDefault(); else onClose() }}
           onEscapeKeyDown={e => { if (showConfirm || showCancelSeries) e.preventDefault(); else onClose() }}

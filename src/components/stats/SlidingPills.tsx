@@ -64,9 +64,9 @@ export function SlidingPills<T extends string>({ items, value, onChange, divider
   }, [value, itemsKey])
 
   useLayoutEffect(() => {
-    if (pos && !animated && !prefersReducedMotion()) {
-      setAnimated(true)
-    }
+    if (!pos || animated || prefersReducedMotion()) return
+    const frame = requestAnimationFrame(() => setAnimated(true))
+    return () => cancelAnimationFrame(frame)
   }, [pos, animated])
 
   return (

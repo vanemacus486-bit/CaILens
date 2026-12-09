@@ -48,6 +48,7 @@ beforeEach(() => {
   clearEventCache()
   useEventStore.setState({
     events: [],
+    loadedWeekStart: null,
     rangeEvents: [],
     allEvents: [],
     isLoading: true,
@@ -68,6 +69,7 @@ describe('isLoading lifecycle', () => {
 
     const s = useEventStore.getState()
     expect(s.events).toEqual([evt])
+    expect(s.loadedWeekStart).toBe(WEEK_1.getTime())
     expect(s.isLoading).toBe(false)
     expect(s.isFetching).toBe(false)
     expect(s.loadError).toBeNull()
@@ -109,6 +111,32 @@ describe('isLoading lifecycle', () => {
 // ── 加载竞态（P0-1）────────────────────────────────────────
 
 describe('load race guard', () => {
+  it('加载期间保持原周与事件配对，回到缓存周后旧请求不能覆盖或留下 fetching', async () => {
+    const event = makeEvent('cached')
+    mocks.getByTimeRange.mockResolvedValueOnce([event])
+    await useEventStore.getState().loadWeek(WEEK_1)
+    let resolvePending!: (events: CalendarEvent[]) => void
+    mocks.getByTimeRange.mockImplementationOnce(() => new Promise((resolve) => { resolvePending = resolve }))
+    const pending = useEventStore.getState().loadWeek(WEEK_2)
+    expect(useEventStore.getState()).toMatchObject({ events: [event], loadedWeekStart: WEEK_1.getTime(), isFetching: true })
+    await useEventStore.getState().loadWeek(WEEK_1)
+    expect(useEventStore.getState()).toMatchObject({ events: [event], loadedWeekStart: WEEK_1.getTime(), isFetching: false })
+    resolvePending([makeEvent('stale')])
+    await pending
+    expect(useEventStore.getState()).toMatchObject({ events: [event], loadedWeekStart: WEEK_1.getTime(), isFetching: false })
+  })
+
+  it('读取失败保留可见周，重试空周成功后日期与空数组一起更新', async () => {
+    mocks.getByTimeRange.mockResolvedValueOnce([makeEvent('original')])
+    await useEventStore.getState().loadWeek(WEEK_1)
+    mocks.getByTimeRange.mockRejectedValueOnce(new Error('offline'))
+    await useEventStore.getState().loadWeek(WEEK_2)
+    expect(useEventStore.getState().loadedWeekStart).toBe(WEEK_1.getTime())
+    expect(useEventStore.getState().events[0].id).toBe('original')
+    mocks.getByTimeRange.mockResolvedValueOnce([])
+    await useEventStore.getState().loadWeek(WEEK_2)
+    expect(useEventStore.getState()).toMatchObject({ events: [], loadedWeekStart: WEEK_2.getTime(), loadError: null })
+  })
   it('慢请求后返回时不得覆盖新请求的结果', async () => {
     const evtA = makeEvent('slow-week')
     const evtB = makeEvent('fast-week')
@@ -128,6 +156,7 @@ describe('load race guard', () => {
 
     // 旧响应被序号守卫丢弃
     expect(useEventStore.getState().events).toEqual([evtB])
+    expect(useEventStore.getState().loadedWeekStart).toBe(WEEK_2.getTime())
     expect(useEventStore.getState().isFetching).toBe(false)
   })
 })

@@ -97,7 +97,7 @@ export function DatePickerPopover({
         <div className="flex items-center justify-between mb-3">
           <button
             onClick={handlePrev}
-            className="w-7 h-7 flex items-center justify-center rounded-md text-text-tertiary hover:text-text-primary hover:bg-surface-sunken transition-colors cursor-pointer border-none bg-transparent"
+            className="w-7 h-7 flex items-center justify-center rounded-md text-text-tertiary hover:text-text-primary hover:bg-surface-hover transition-colors cursor-pointer border-none bg-transparent"
             aria-label="上个月"
           >
             <ChevronLeft size={14} strokeWidth={1.75} />
@@ -107,7 +107,7 @@ export function DatePickerPopover({
           </span>
           <button
             onClick={handleNext}
-            className="w-7 h-7 flex items-center justify-center rounded-md text-text-tertiary hover:text-text-primary hover:bg-surface-sunken transition-colors cursor-pointer border-none bg-transparent"
+            className="w-7 h-7 flex items-center justify-center rounded-md text-text-tertiary hover:text-text-primary hover:bg-surface-hover transition-colors cursor-pointer border-none bg-transparent"
             aria-label="下个月"
           >
             <ChevronRight size={14} strokeWidth={1.75} />
@@ -141,9 +141,9 @@ export function DatePickerPopover({
                   h-8 w-full rounded-sm text-xs font-sans cursor-pointer border-none transition-all duration-150
                   ${!inMonth ? 'text-text-quaternary/30' : ''}
                   ${isSelected
-                    ? 'bg-accent text-white font-medium'
+                    ? 'bg-accent-solid text-accent-contrast font-medium'
                     : inMonth
-                      ? 'text-text-primary hover:bg-surface-sunken'
+                      ? 'text-text-primary hover:bg-surface-hover'
                       : ''
                   }
                   ${isDayToday && !isSelected && inMonth
@@ -162,7 +162,7 @@ export function DatePickerPopover({
         <div className="flex items-center justify-between mt-2 pt-2 border-t border-border-subtle/50">
           <button
             onClick={handleToday}
-            className="flex items-center gap-1 h-7 px-2 rounded-md text-2xs font-sans text-text-secondary hover:text-text-primary hover:bg-surface-sunken transition-colors cursor-pointer border-none bg-transparent"
+            className="flex items-center gap-1 h-7 px-2 rounded-md text-2xs font-sans text-text-secondary hover:text-text-primary hover:bg-surface-hover transition-colors cursor-pointer border-none bg-transparent"
           >
             <CalendarDays size={12} strokeWidth={1.75} />
             今天

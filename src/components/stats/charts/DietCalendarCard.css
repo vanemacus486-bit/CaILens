@@ -1,0 +1,5 @@
+.dcc-root {
+  width: 100%;
+  font-family: 'Source Serif 4', 'Noto Serif SC', serif;
+  color: var(--heatmap-ink-1);
+}

@@ -317,8 +317,8 @@ export function TaskRow({ todo, now, lists, sortMode = 'manual', onReorder, onTo
           <div
             ref={rowInnerRef}
             className={`todo-row-inner plan-task-row flex items-start gap-1.5 px-4 py-2.5 rounded-lg transition-colors
-              ${dragEnabled && !isCompleting ? 'hover:bg-surface-sunken/40' : ''}
-              ${expanded ? '' : 'cursor-pointer hover:bg-surface-sunken/40'}`}
+              ${dragEnabled && !isCompleting ? 'hover:bg-surface-hover/40' : ''}
+              ${expanded ? '' : 'cursor-pointer hover:bg-surface-hover/40'}`}
             onClick={handleRowClick}
           >
             {/* 拖拽手柄（仅 manual 排序显示） */}

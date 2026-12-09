@@ -1,3 +1,4 @@
+import './StatsRail.css'
 /**
  * # StatsRail — 复盘页分类色圆点横排
  *
@@ -24,7 +25,6 @@ export function StatsRail({ mode, selected, onToggle, onSelect }: StatsRailProps
 
   return (
     <div className="stats-rail-horizontal">
-      <style>{STATS_RAIL_CSS}</style>
       {categories.map(({ id, name }) => {
         const isSelected = Array.isArray(selected) ? selected.includes(id) : selected === id
         return (
@@ -32,16 +32,19 @@ export function StatsRail({ mode, selected, onToggle, onSelect }: StatsRailProps
             key={id}
             className={`stats-rail-dot${isSelected ? ' stats-rail-dot-active' : ' stats-rail-dot-inactive'}`}
             style={{
-              borderColor: `var(--event-${id}-fill)`,
-              backgroundColor: `var(--event-${id}-fill)`,
+              color: `var(--event-${id}-fill)`,
             }}
+            type="button"
+            aria-pressed={isSelected}
             title={name}
             aria-label={name}
             onClick={() => {
               if (mode === 'multi') onToggle?.(id)
               else onSelect?.(id)
             }}
-          />
+          >
+            <span className="stats-rail-label">{name}</span>
+          </button>
         )
       })}
     </div>
@@ -49,35 +52,3 @@ export function StatsRail({ mode, selected, onToggle, onSelect }: StatsRailProps
 }
 
 // ── Scoped CSS ────────────────────────────────────────────────
-
-const STATS_RAIL_CSS = `
-.stats-rail-horizontal {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.stats-rail-dot {
-  width: 18px;
-  height: 8px;
-  border-radius: 3px;
-  border: 1px solid;
-  cursor: pointer;
-  padding: 0;
-  transition: opacity 0.2s ease, border-color 0.2s ease;
-  flex-shrink: 0;
-}
-
-.stats-rail-dot:hover {
-  opacity: 0.85;
-}
-
-.stats-rail-dot-active {
-  opacity: 1;
-}
-
-.stats-rail-dot-inactive {
-  opacity: 0.28;
-}
-`

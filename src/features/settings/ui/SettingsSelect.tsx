@@ -39,7 +39,7 @@ export function SettingsSelect<T extends string>({
         onChange={(e) => onChange(e.target.value as T)}
         className={cn(
           'h-8 cursor-pointer appearance-none rounded-lg border border-border-subtle bg-surface-base pl-3 pr-8 text-xs font-sans text-text-primary',
-          'transition-colors duration-200 hover:border-border-default hover:bg-surface-sunken',
+          'transition-colors duration-200 hover:border-border-default hover:bg-surface-hover',
           'focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/30',
           'disabled:cursor-not-allowed disabled:opacity-50',
         )}

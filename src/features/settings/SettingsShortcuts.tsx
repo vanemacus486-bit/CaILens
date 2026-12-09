@@ -181,10 +181,10 @@ export function SettingsShortcuts() {
                 className={cn(
                   'h-7 min-w-[84px] cursor-pointer rounded-md border-none px-3 text-center font-mono text-xs transition-all duration-150',
                   isRecording
-                    ? 'bg-accent text-white shadow-pill ring-2 ring-accent/30'
+                    ? 'bg-accent-solid text-accent-contrast shadow-pill ring-2 ring-accent/30'
                     : currentBinding
-                      ? 'bg-surface-sunken text-text-secondary hover:bg-surface-base hover:text-text-primary'
-                      : 'bg-surface-sunken italic text-text-tertiary hover:bg-surface-base',
+                      ? 'bg-surface-hover text-text-secondary hover:bg-surface-base hover:text-text-primary'
+                      : 'bg-surface-hover italic text-text-tertiary hover:bg-surface-base',
                 )}
               >
                 {isRecording

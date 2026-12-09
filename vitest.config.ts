@@ -15,6 +15,7 @@ export default defineConfig({
     hookTimeout: 60000,
     // 备份目录（src.backup-* 与 .backup/）也带 __tests__，默认 include 会把它们算进来，
     // 每次跑测试等于跑两遍。显式排除，只测真正参与构建的 src/。
+    include: ['src/**/*.{test,spec}.{ts,tsx}'],
     exclude: ['**/bin/**', '**/node_modules/**', '**/dist/**', '**/src.backup-*/**', '**/.backup/**', '**/.tmp/**'],
   },
   bench: {

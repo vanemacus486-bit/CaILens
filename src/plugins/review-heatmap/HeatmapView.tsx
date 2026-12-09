@@ -9,6 +9,7 @@ import { YearHeatmap } from '@/components/stats/charts/YearHeatmap'
 import { StatsHeader } from '@/components/stats/charts/StatsHeader'
 import { StatsRail } from '@/components/stats/charts/StatsRail'
 import { useReviewQuery } from '@/components/stats/charts/useReviewQuery'
+import { useStatsDateNavigation } from '@/components/stats/useStatsDateNavigation'
 
 const CATEGORY_IDS: CategoryId[] = ['accent', 'sage', 'sand', 'sky', 'rose', 'stone']
 
@@ -18,7 +19,8 @@ const SEGMENTS = [
 ]
 
 export function HeatmapView() {
-  const { viewAnchor } = useReviewQuery()
+  const openDate = useStatsDateNavigation()
+  const { viewAnchor, setDate } = useReviewQuery()
   const rangeEvents = useEventStore((s) => s.rangeEvents)
   const categories = useCategoryStore((s) => s.categories)
   const language = useAppSettingsStore((s) => s.settings.language)
@@ -32,9 +34,20 @@ export function HeatmapView() {
   }, [selectedId])
 
   const anchorYear = viewAnchor.getFullYear()
-  const title = mode === 'year' ? `${anchorYear}年热力图` : '近365天热力图'
+  const thisYear = new Date().getFullYear()
+  const subtitle = mode === 'year'
+    ? `${anchorYear} 年`
+    : anchorYear === thisYear
+      ? '近 365 天'
+      : `截至 ${anchorYear}.12.31`
 
   const onChange = useCallback((id: string) => setMode(id as 'roll' | 'year'), [])
+
+  const step = useCallback((dir: -1 | 1) => {
+    const d = new Date(viewAnchor)
+    d.setFullYear(d.getFullYear() + dir)
+    setDate(d)
+  }, [viewAnchor, setDate])
 
   const shortcutHandlers = useMemo<Partial<Record<ShortcutAction, () => void>>>(() => ({
     statsColor1: () => setSelectedId(CATEGORY_IDS[0]),
@@ -50,13 +63,17 @@ export function HeatmapView() {
   return (
     <>
       <StatsHeader
-        title={title}
+        title="热力"
+        subtitle={subtitle}
         segments={SEGMENTS}
         value={mode}
         onChange={onChange}
         rail={<StatsRail mode="single" selected={selectedId} onSelect={setSelectedId} />}
+        onStep={step}
+        stepLabel={{ prev: '上一年', next: '下一年' }}
       />
       <YearHeatmap
+        onDateSelect={openDate}
         rangeEvents={rangeEvents}
         categories={categories}
         language={language}

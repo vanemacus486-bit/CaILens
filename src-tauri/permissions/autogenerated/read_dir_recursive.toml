@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-read-dir-recursive"
+description = "Enables the read_dir_recursive command without any pre-configured scope."
+commands.allow = ["read_dir_recursive"]
+
+[[permission]]
+identifier = "deny-read-dir-recursive"
+description = "Denies the read_dir_recursive command without any pre-configured scope."
+commands.deny = ["read_dir_recursive"]

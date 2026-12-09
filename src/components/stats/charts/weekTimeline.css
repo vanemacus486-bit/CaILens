@@ -1,0 +1,193 @@
+/* 周时刻轴：饮食与卫生共用的图表骨架（7 列日历 + 自适应小时轴）。 */
+
+.diet-calendar-layout {
+  flex:1;
+  min-height:0;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 236px
+}
+.diet-calendar-layout.is-closed {
+  grid-template-columns:minmax(0,1fr)
+}
+.diet-calendar-scroll {
+  flex:1;
+  min-height:0;
+  overflow:hidden;
+  min-width:0
+}
+.diet-calendar {
+  min-width:0;
+  height:100%;
+  display:flex;
+  flex-direction:column
+}
+.diet-week-header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--surface-raised);
+  display:grid;
+  grid-template-columns:48px repeat(7,minmax(0,1fr));
+  padding:0 var(--space-3) 0 var(--space-1);
+  border-bottom:1px solid var(--border-subtle)
+}
+.diet-axis-heading {
+  font:var(--text-2xs) var(--font-mono);
+  color:var(--text-tertiary);
+  padding-top:var(--space-6);
+  text-align:center
+}
+.diet-day-head {
+  border:0;
+  background:none;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:var(--space-1);
+  padding:var(--space-3) var(--space-1);
+  color:var(--text-secondary)
+}
+.diet-day-head>span {
+  font-size:var(--text-2xs)
+}
+.diet-day-head>b {
+  font:400 var(--text-xl)/1.5 var(--font-display);
+  border-radius:50%;
+  width:36px;
+  height:36px
+}
+.diet-day-head.is-selected>b {
+  color:var(--surface-raised);
+  background:var(--text-primary)
+}
+.diet-day-head>small {
+  font-size:var(--text-2xs);
+  color:var(--text-tertiary)
+}
+.diet-plot {
+  display:grid;
+  grid-template-columns:48px minmax(0,1fr);
+  padding:0 var(--space-3) 0 var(--space-1)
+}
+.diet-time-axis {
+  position:relative;
+  color:var(--text-secondary);
+  font:var(--text-2xs) var(--font-mono)
+}
+.diet-time-axis>span {
+  position:absolute;
+  right:var(--space-2);
+  transform:translateY(-50%)
+}
+.diet-day-columns {
+  display:grid;
+  grid-template-columns:repeat(7,minmax(0,1fr));
+  background:repeating-linear-gradient(to bottom,transparent 0,transparent 59px,var(--border-subtle) 59px,var(--border-subtle) 60px);
+  background-position-y:8px
+}
+.diet-day-column {
+  position:relative;
+  border-left:1px solid var(--border-subtle);
+  min-width:0
+}
+.diet-day-column:last-child {
+  border-right:1px solid var(--border-subtle)
+}
+.diet-day-column.is-selected {
+  background:color-mix(in srgb,var(--event-sage-fill) 4%,transparent)
+}
+.diet-meal-position {
+  position:static
+}
+.diet-meal {
+  overflow:hidden;
+  position:absolute;
+  left:var(--space-1);
+  right:var(--space-1);
+  border:1px solid color-mix(in srgb,var(--diet-meal-color) 30%,var(--border-subtle));
+  border-left:2px solid var(--diet-meal-color);
+  border-radius:var(--radius-xs);
+  background:color-mix(in srgb,var(--diet-meal-color) 11%,var(--surface-raised));
+  padding:5px 6px;
+  display:flex;
+  flex-direction:column;
+  text-align:left;
+  gap:var(--space-1);
+  color:var(--text-primary);
+  transition:box-shadow .15s
+}
+.diet-meal:hover {
+  z-index:3;
+  box-shadow:0 3px 10px rgb(0 0 0 / .08)
+}
+.diet-meal:focus-visible {
+  z-index:4
+}
+.diet-meal.is-focused {
+  outline:1px solid var(--diet-meal-color);
+  outline-offset:1px
+}
+.diet-meal-time {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:2px;
+  font:var(--text-tight) var(--font-mono);
+  color:var(--text-secondary)
+}
+.diet-meal-time>span {
+  font:var(--text-2xs) var(--font-ui);
+  white-space:nowrap
+}
+.diet-meal-name {
+  font-size:var(--text-xs);
+  line-height:1.5;
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
+  overflow:hidden;
+  overflow-wrap:anywhere
+}
+.diet-actual-time {
+  position:absolute;
+  left:0;
+  width:4px;
+  height:4px;
+  background:var(--diet-meal-color);
+  border-radius:50%
+}
+.diet-meal-connector {
+  position:absolute;
+  left:2px;
+  width:1px;
+  background:var(--diet-meal-color);
+  opacity:.7
+}
+.diet-plot-note {
+  margin:0;
+  padding:var(--space-3) var(--space-4) var(--space-4) 52px;
+  font-size:var(--text-2xs);
+  color:var(--text-secondary)
+}
+
+/* 图例：饮食与卫生共用 */
+.diet-legend {
+  display:flex;
+  gap:var(--space-4);
+  flex-wrap:wrap;
+  color:var(--text-secondary);
+  font-size:var(--text-2xs)
+}
+.diet-legend>span {
+  white-space:nowrap
+}
+.diet-dot {
+  display:inline-block;
+  width:6px;
+  height:6px;
+  margin-right:var(--space-1);
+  border-radius:50%;
+  background:var(--diet-meal-color);
+  flex-shrink:0;
+  vertical-align:middle
+}

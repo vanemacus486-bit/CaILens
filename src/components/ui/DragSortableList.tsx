@@ -12,7 +12,7 @@
  * - 新动态添加的列表项自动支持拖拽（由 React 渲染驱动）
  */
 
-import { useState, useRef, useCallback, type ReactNode } from 'react'
+import { useState, useCallback, type ReactNode } from 'react'
 
 export interface DragSortableListProps<T> {
   /** 数据源 */
@@ -57,41 +57,29 @@ export function DragSortableList<T>({
   onReorder,
   children,
 }: DragSortableListProps<T>) {
-  // ── 拖拽状态（ref + counter 避免频繁 setState） ──
-  const dragRef = useRef({
+  // React 拖拽事件直接更新渲染状态，避免在 render 中读取可变 ref。
+  const [state, setState] = useState({
     draggedId: null as string | null,
     dragOverId: null as string | null,
     position: null as 'before' | 'after' | null,
   })
-  const [, setRenderTick] = useState(0)
-
-  const scheduleRender = useCallback(() => {
-    setRenderTick((n) => n + 1)
-  }, [])
-
-  const state = dragRef.current
-
   // ── 事件处理 ──
 
   const handleDragStart = useCallback(
     (id: string, e: React.DragEvent) => {
-      dragRef.current.draggedId = id
-      scheduleRender()
+      setState({ draggedId: id, dragOverId: null, position: null })
       e.dataTransfer.effectAllowed = 'move'
       // 让拖拽幽灵图稍微透明（浏览器渲染）
       if (e.currentTarget instanceof HTMLElement) {
         e.dataTransfer.setDragImage(e.currentTarget, 16, 20)
       }
     },
-    [scheduleRender],
+    [],
   )
 
   const handleDragEnd = useCallback(() => {
-    dragRef.current.draggedId = null
-    dragRef.current.dragOverId = null
-    dragRef.current.position = null
-    scheduleRender()
-  }, [scheduleRender])
+    setState({ draggedId: null, dragOverId: null, position: null })
+  }, [])
 
   const handleDragOver = useCallback(
     (id: string, e: React.DragEvent) => {
@@ -99,20 +87,16 @@ export function DragSortableList<T>({
       e.stopPropagation()
       e.dataTransfer.dropEffect = 'move'
 
-      const cur = dragRef.current
-      if (cur.draggedId === id) return
-
       const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
       const y = e.clientY - rect.top
       const pos = y < rect.height * 0.5 ? 'before' : 'after'
 
-      if (cur.dragOverId !== id || cur.position !== pos) {
-        dragRef.current.dragOverId = id
-        dragRef.current.position = pos
-        scheduleRender()
-      }
+      setState((current) => {
+        if (current.draggedId === id || (current.dragOverId === id && current.position === pos)) return current
+        return { ...current, dragOverId: id, position: pos }
+      })
     },
-    [scheduleRender],
+    [],
   )
 
   const handleDragEnter = useCallback(
@@ -130,14 +114,11 @@ export function DragSortableList<T>({
       if (related && e.currentTarget instanceof Node && e.currentTarget.contains(related)) {
         return
       }
-      const cur = dragRef.current
-      if (cur.dragOverId === id) {
-        dragRef.current.dragOverId = null
-        dragRef.current.position = null
-        scheduleRender()
-      }
+      setState((current) => current.dragOverId === id
+        ? { ...current, dragOverId: null, position: null }
+        : current)
     },
-    [scheduleRender],
+    [],
   )
 
   const handleDrop = useCallback(
@@ -145,8 +126,8 @@ export function DragSortableList<T>({
       e.preventDefault()
       e.stopPropagation()
 
-      const fromId = dragRef.current.draggedId
-      const pos = dragRef.current.position
+      const fromId = state.draggedId
+      const pos = state.position
       if (!fromId || fromId === targetId) {
         handleDragEnd()
         return
@@ -154,27 +135,21 @@ export function DragSortableList<T>({
 
       const ids = items.map((item) => keyExtractor(item))
       const fromIndex = ids.indexOf(fromId)
-      let toIndex = ids.indexOf(targetId)
+      const toIndex = ids.indexOf(targetId)
       if (fromIndex === -1 || toIndex === -1) {
         handleDragEnd()
         return
       }
 
-      // 半区调整：'after' 表示插入到目标项之后
-      if (pos === 'after') {
-        // 如果源项在目标项之前，移动后索引需要减 1（因为移除了前面一项）
-        toIndex = fromIndex < toIndex ? toIndex : toIndex + 1
-      }
-
-      // 从原位置移除，再插入到新位置
+      // 先移除源项，再按目标项的新索引计算前/后插入位置。
       ids.splice(fromIndex, 1)
-      const insertAt = fromIndex < toIndex ? toIndex - 1 : toIndex
+      const insertAt = ids.indexOf(targetId) + (pos === 'after' ? 1 : 0)
       ids.splice(insertAt, 0, fromId)
 
       onReorder(ids)
       handleDragEnd()
     },
-    [items, keyExtractor, onReorder, handleDragEnd],
+    [items, keyExtractor, onReorder, handleDragEnd, state.draggedId, state.position],
   )
 
   // ── 渲染 ──

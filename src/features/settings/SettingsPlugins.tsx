@@ -120,7 +120,7 @@ export function SettingsPlugins({ onlyOrigin }: SettingsPluginsProps = {}) {
                 className={cn(
                   'cursor-pointer rounded-md border border-border-subtle px-2.5 py-1 font-sans text-xs transition-colors duration-150',
                   status === tab.id
-                    ? 'bg-surface-sunken text-text-primary'
+                    ? 'bg-surface-hover text-text-primary'
                     : 'bg-transparent text-text-tertiary hover:text-text-secondary',
                 )}
               >

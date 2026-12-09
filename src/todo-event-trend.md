@@ -27,6 +27,11 @@
    - [x] 读取/写入 `?eventTitle=xxx` URL 参数
    - [x] `routineView === 'event'` 时渲染 EventTitleTrendChart + EventTitleHeatmap 垂直堆叠
 
-## 5. 打通回日历链路 [DEFERRED — 可以在后续迭代中通过点击数据点/navigate 实现]
-   - [ ] 热力图单元格点击 → navigate to week view with openEvent
-   - [ ] 趋势图数据点点击 → navigate to week view with openEvent
+## 5. 打通回查链路 [DONE — 当前分类趋势 / 热力入口；旧事件标题视图已不在源码]
+   - [x] 当前 `YearHeatmap` 日期格点击 / Enter / Space → 对应日期日志；未来日期禁用
+   - [x] 当前 `CategoryTrendChart` 数据点按 bucket 索引取真实开始日期；日 / 周 / 月均可用，提供原生键盘日期按钮
+   - [x] `/stats/log?date=...` 日期变化触发目标日滚动、聚焦和高亮；日历 fallback 保留目标日期与正确自然周
+   - [x] 日期 / 周 / 月聚合均不捏造 `openEvent`；日志中明确单事件才带真实 ID 回日历
+   - [x] 根据 registry 实际启用的日志路由决定目标；趋势插件关闭后热力回查退到周日历
+
+现状核对（2026-11-23）：第 2–4 节为历史实现记录；当前不存在 `EventTitleTrendChart.tsx`、`EventTitleHeatmap.tsx` 或 `eventTitle` 子视图。本次完成现有分类趋势 / 热力回查，不将已移除的事件标题视图标为重新实现。

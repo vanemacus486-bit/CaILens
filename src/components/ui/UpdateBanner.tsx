@@ -94,7 +94,7 @@ export function UpdateBanner() {
               <p className="font-medium">{t('settings.update.newVersion')} v{info.version}</p>
               <p className="mt-0.5 text-xs text-text-tertiary">v{info.currentVersion} → v{info.version}</p>
               <p className="mt-2 max-h-20 overflow-y-auto whitespace-pre-wrap text-xs leading-relaxed text-text-tertiary">{info.notes}</p>
-              <button onClick={() => void handleUpdate()} className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-accent px-2.5 py-1.5 text-xs font-medium text-white hover:bg-accent-hover transition-colors cursor-pointer">
+              <button onClick={() => void handleUpdate()} className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-accent-solid px-2.5 py-1.5 text-xs font-medium text-accent-contrast hover:bg-accent-solid-hover transition-colors cursor-pointer">
                 <Download size={13} />{t('settings.update.updateNow')}
               </button>
             </>

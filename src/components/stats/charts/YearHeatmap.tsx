@@ -1,7 +1,9 @@
-﻿import { useMemo, useState, useCallback, useRef, useEffect } from 'react'
+import './YearHeatmap.css'
+import { useMemo, useState, useCallback, useRef, useEffect } from 'react'
 import type { CalendarEvent } from '@/domain/event'
 import type { Category, CategoryId } from '@/domain/category'
 import { computeDailyGrid, type DayCell } from '@/domain/stats'
+import { formatISODate } from '@/domain/time'
 
 export type { DayCell }
 import { COLOR } from '@/styles/tokens'
@@ -299,41 +301,38 @@ interface YearHeatmapProps {
   viewMode: 'roll' | 'year'
   /** 视图模式切换回调 */
   onViewModeChange: (mode: 'roll' | 'year') => void
+  onDateSelect?: (date: Date) => void
 }
 
-export function YearHeatmap({ rangeEvents, categories, language, now: _now, anchorYear, selectedId, onCategoryChange: _onCategoryChange, viewMode, onViewModeChange: _onViewModeChange }: YearHeatmapProps) {
+export function YearHeatmap({ rangeEvents, categories, language, now: _now, anchorYear, selectedId, onCategoryChange: _onCategoryChange, viewMode, onViewModeChange: _onViewModeChange, onDateSelect }: YearHeatmapProps) {
   void _onCategoryChange
   void _onViewModeChange
-  const now = _now ?? Date.now()
-  const [year, setYear] = useState(() => anchorYear ?? new Date(now).getFullYear())
-  const [rollingEnd, setRollingEnd] = useState(() => computeRollingEnd(anchorYear ?? new Date(now).getFullYear(), now))
+  const [mountedNow] = useState(Date.now)
+  const now = _now ?? mountedNow
+  const [navigation, setNavigation] = useState(() => ({
+    anchorYear, suppliedNow: _now, viewMode,
+    year: anchorYear ?? new Date(now).getFullYear(),
+    rollingEnd: computeRollingEnd(anchorYear ?? new Date(now).getFullYear(), now),
+  }))
   const [tooltip, setTooltip] = useState<TooltipData | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
-  const viewModeMounted = useRef(false)
 
-  // 外部 anchorYear 变化时同步内部状态
-  useEffect(() => {
-    if (anchorYear === undefined) return
-    setYear(anchorYear)
-    setRollingEnd(computeRollingEnd(anchorYear, _now ?? Date.now()))
-  }, [anchorYear, _now])
-
-  // viewMode 变化时重置到当前日期（skip initial mount — anchorYear effect handles init）
-  useEffect(() => {
-    if (!viewModeMounted.current) {
-      viewModeMounted.current = true
-      return
+  // Adjust only when navigation inputs change, before rendering their derived grid.
+  if (navigation.anchorYear !== anchorYear || navigation.suppliedNow !== _now || navigation.viewMode !== viewMode) {
+    const next = { ...navigation, anchorYear, suppliedNow: _now, viewMode }
+    if (anchorYear !== undefined && (navigation.anchorYear !== anchorYear || navigation.suppliedNow !== _now)) {
+      next.year = anchorYear
+      next.rollingEnd = computeRollingEnd(anchorYear, now)
     }
-    const nowVal = _now ?? Date.now()
-    const currentYear = new Date(nowVal).getFullYear()
-    if (viewMode === 'year') {
-      setYear(currentYear)
-    } else {
-      setRollingEnd(computeRollingEnd(currentYear, nowVal))
+    if (navigation.viewMode !== viewMode || navigation.suppliedNow !== _now) {
+      const currentYear = new Date(now).getFullYear()
+      if (viewMode === 'year') next.year = currentYear
+      else next.rollingEnd = computeRollingEnd(currentYear, now)
     }
-  }, [viewMode, _now])
+    setNavigation(next)
+  }
+  const { year, rollingEnd } = navigation
 
-  const isCurrentYear = year === new Date(now).getFullYear()
 
   // language 已是直接 prop；用简单三元代替 useT()，避免把中文原文当 i18n key 查表(必 miss)
   const tt = (zh: string, en: string) => (language === 'zh' ? zh : en)
@@ -356,20 +355,6 @@ export function YearHeatmap({ rangeEvents, categories, language, now: _now, anch
     [days, selectedId, year, rollingEnd, now, viewMode],
   )
 
-  const rangeStart = useMemo(() => {
-    if (viewMode === 'year') return new Date(year, 0, 1).getTime()
-    return rollingEnd.getTime() - 365 * DAY_MS
-  }, [viewMode, year, rollingEnd])
-
-  const stats = useMemo(
-    () => computeStats(days, selectedId, now, rangeStart),
-    [days, selectedId, now, rangeStart],
-  )
-
-  const catMap = useMemo(
-    () => new Map(categories.map((c) => [c.id, c])),
-    [categories],
-  )
 
   // Sync --c-active when selectedId changes
   useEffect(() => {
@@ -377,7 +362,7 @@ export function YearHeatmap({ rangeEvents, categories, language, now: _now, anch
   }, [selectedId])
 
   const handlePointerEnter = useCallback(
-    (cell: HeatmapCell, e: React.PointerEvent) => {
+    (cell: HeatmapCell, e: Pick<React.PointerEvent, 'clientX' | 'clientY'>) => {
       if (cell.isFuture) return
       const rect = containerRef.current?.getBoundingClientRect()
       if (!rect) return
@@ -395,7 +380,6 @@ export function YearHeatmap({ rangeEvents, categories, language, now: _now, anch
   const handlePointerLeave = useCallback(() => setTooltip(null), [])
 
   // Compute responsive threshold
-  const isCompact = typeof window !== 'undefined' && window.innerWidth < 720
 
   // Dynamic intensity thresholds (percentile-based)
   const thresholds = useMemo(() => {
@@ -419,30 +403,45 @@ export function YearHeatmap({ rangeEvents, categories, language, now: _now, anch
     ] as const
   }, [grid])
 
-  // Build grid items
-  const gridItems = useMemo(() => {
+  // 滚动窗口首月常常只有几天，标签会和下个月挤在一起；短于 3 周的跳过
+  const visibleMonthLabels = useMemo(() => {
+    const out: MonthLabel[] = []
+    for (let i = 0; i < monthLabels.length; i++) {
+      const label = monthLabels[i]
+      const prev = out[out.length - 1]
+      if (!prev) {
+        const next = monthLabels[i + 1]
+        if (next && next.colIndex - label.colIndex < 3) continue
+        out.push(label)
+      } else if (label.colIndex - prev.colIndex >= 3) {
+        out.push(label)
+      }
+    }
+    return out
+  }, [monthLabels])
+
+  // 一年 53 周放进固定高度的卡片时，单行会让格子小得读不出差别。
+  // 拆成上下两段，每段约半年：格子接近正方形，也把卡片的纵向空间用满。
+  const weekSplit = Math.ceil(numWeeks / 2)
+
+  // Build grid items for the week range [from, to)
+  const buildGridItems = (from: number, to: number) => {
     const items: React.ReactNode[] = []
 
-    // Month labels (row 1)
-    for (const ml of monthLabels) {
+    for (const ml of visibleMonthLabels) {
+      if (ml.colIndex < from || ml.colIndex >= to) continue
       items.push(
         <div
           key={`m-${ml.colIndex}`}
           className="heatmap-month-label"
-          style={{
-            gridColumn: ml.colIndex,
-            gridRow: 1,
-            fontSize: 10,
-            lineHeight: '18px',
-          }}
+          style={{ gridColumn: ml.colIndex - from + 2, gridRow: 1, fontSize: 10, lineHeight: '16px' }}
         >
-          {ml.nameEn}
+          {ml.nameEn.replace(/ \d{4}$/, '')}
         </div>,
       )
     }
 
-    // Day labels (col 1): only show 一/三/五 or Mon/Wed/Fri
-    const dayLabelRows = [0, 2, 4] // Monday=0, Wednesday=2, Friday=4
+    const dayLabelRows = [0, 2, 4]
     const dayLabelsEn = ['Mon', 'Wed', 'Fri']
     for (let i = 0; i < 3; i++) {
       const dow = dayLabelRows[i]
@@ -450,111 +449,67 @@ export function YearHeatmap({ rangeEvents, categories, language, now: _now, anch
         <div
           key={`dl-${dow}`}
           className="heatmap-day-label"
-          style={{
-            gridColumn: 1,
-            gridRow: dow + 2,
-            fontSize: 10,
-            lineHeight: '14px',
-          }}
+          style={{ gridColumn: 1, gridRow: dow + 2, fontSize: 10, lineHeight: '14px' }}
         >
           {dayLabelsEn[i]}
         </div>,
       )
     }
 
-    // Data cells — use inline styles + inner span for color (avoids CSS variable cross-stylesheet issues in WebView2)
     for (let dow = 0; dow < 7; dow++) {
-      for (let w = 0; w < numWeeks; w++) {
+      for (let w = from; w < to; w++) {
         const cell = grid[dow][w]
         if (!cell) continue
-
         const level = getIntensityLevel(cell.ratio, thresholds)
-
         items.push(
-          <div
+          <button
+            type="button"
+            disabled={cell.isFuture || !onDateSelect}
+            aria-label={`${formatISODate(cell.date)} ${cell.hours.toFixed(1)}h`}
+            onClick={() => onDateSelect?.(cell.date)}
+            onFocus={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect()
+              handlePointerEnter(cell, { clientX: rect.left, clientY: rect.top })
+            }}
+            onBlur={handlePointerLeave}
             key={`c-${dow}-${w}`}
             className={`heatmap-cell${cell.isToday ? ' cell-today' : ''}${cell.isFuture ? ' cell-future' : ''}`}
-            style={{
-              gridColumn: w + 2,
-              gridRow: dow + 2,
-              backgroundColor: 'var(--heatmap-bg-cell-empty)',
-            }}
-            onPointerEnter={(e) => {
-              if (cell.isFuture) return
-              const rect = containerRef.current?.getBoundingClientRect()
-              if (!rect) return
-              setTooltip({
-                x: e.clientX - rect.left,
-                y: e.clientY - rect.top,
-                cell: cell as HeatmapCell,
-                dayNameZh: getDayName(cell.date, 'zh'),
-                dayNameEn: getDayName(cell.date, 'en'),
-              })
-            }}
-            onPointerLeave={() => setTooltip(null)}
+            style={{ gridColumn: w - from + 2, gridRow: dow + 2, backgroundColor: 'var(--heatmap-bg-cell-empty)', padding: 0, border: 0 }}
+            onPointerEnter={(e) => handlePointerEnter(cell, e)}
+            onPointerLeave={handlePointerLeave}
           >
             {level > 0 && (
-              <span
-                className="heatmap-cell-fill"
-                style={{ opacity: COLOR.heatmapOpacityRamp[level] }}
-              />
+              <span className="heatmap-cell-fill" style={{ opacity: COLOR.heatmapOpacityRamp[level] }} />
             )}
-          </div>,
+          </button>,
         )
       }
     }
-
     return items
-  }, [grid, monthLabels, language, handlePointerEnter, handlePointerLeave, thresholds])
-
-  // Best day info
-  const bestDayStr = useMemo(() => {
-    if (!stats.bestDay) return '-'
-    const d = stats.bestDay.date
-    const m = d.getMonth() + 1
-    const day = d.getDate()
-    const dayName = getDayName(d, language)
-    const locale = LANGUAGE_LOCALE[language] ?? 'zh-CN'
-    return language === 'zh'
-      ? `${m}月${day}日 ${dayName}`
-      : `${dayName} ${d.toLocaleDateString(locale, { month: 'short', day: 'numeric' })}`
-  }, [stats.bestDay, language])
-
-  // Streak visualization pips
-  const streakPips = Math.min(stats.streak, 5)
-  const streakExtra = stats.streak > 5 ? stats.streak - 5 : 0
-
-  // Historical best streak (for encouraging text when current streak === 0)
-  const bestStreak = useMemo(() => {
-    let maxStreak = 0, current = 0
-    for (const day of days) {
-      if (day.byCategory[selectedId] > 0) current++
-      else { maxStreak = Math.max(maxStreak, current); current = 0 }
-    }
-    return Math.max(maxStreak, current)
-  }, [days, selectedId])
-
-  // Daily target hours for selected category
-  const targetHours = useMemo(() => {
-    const cat = catMap.get(selectedId)
-    return cat ? cat.weeklyBudget / 7 : 0
-  }, [catMap, selectedId])
+  }
 
   return (
     <div ref={containerRef} className="year-heatmap-root">
-      <style>{HEATMAP_CSS}</style>
 
       {/* ── Heatmap grid ───────────────────────────────────── */}
       <div className="heatmap-grid-scroll">
-        <div
-          className="heatmap-grid"
-          style={{
-            gridTemplateColumns: `32px repeat(${numWeeks}, minmax(14px, 1fr))`,
-            gridTemplateRows: `20px repeat(7, 1fr)`,
-          }}
-        >
-          {gridItems}
-        </div>
+        {[0, 1].map((part) => {
+          const from = part * weekSplit
+          const to = Math.min(numWeeks, from + weekSplit)
+          if (from >= to) return null
+          return (
+            <div
+              key={part}
+              className="heatmap-grid"
+              style={{
+                gridTemplateColumns: `28px repeat(${to - from}, minmax(8px, 1fr))`,
+                gridTemplateRows: '16px repeat(7, 1fr)',
+              }}
+            >
+              {buildGridItems(from, to)}
+            </div>
+          )
+        })}
       </div>
 
       {/* ── Legend ──────────────────────────────────────────── */}
@@ -568,104 +523,6 @@ export function YearHeatmap({ rangeEvents, categories, language, now: _now, anch
         ))}
         <span>{tt('更多', 'More')}</span>
       </div>
-
-      {/* ── Legend text ──────────────────────────────────────── */}
-      <div className="heatmap-legend-text">
-        {tt('由浅至深：0 → 超额完成', 'Light to dark: 0 → Over target')}
-      </div>
-
-
-
-      {/* ── Stats bar ───────────────────────────────────────── */}
-      <div className={`heatmap-stats-bar${isCompact ? ' heatmap-stats-compact' : ''}`}>
-        {/* Cumulative */}
-        <div className="heatmap-stat">
-          <div className="heatmap-stat-label">{tt('累 计', 'Total')}</div>
-          <div className="heatmap-stat-value">
-            {stats.cumulative.toFixed(1)}
-            <span className="heatmap-stat-unit">h</span>
-          </div>
-          <div className="heatmap-stat-detail">
-            {tt(`共 ${stats.cumulative > 0 ? Math.ceil(stats.cumulative / (stats.dailyAvg || 1)) : 0} 天有记录`, `${stats.cumulative > 0 ? Math.ceil(stats.cumulative / (stats.dailyAvg || 1)) : 0} days recorded`)}
-          </div>
-        </div>
-
-        {/* Daily avg */}
-        <div className="heatmap-stat">
-          <div className="heatmap-stat-label">{tt('日 均', 'Daily')}</div>
-          <div className="heatmap-stat-value">
-            {stats.dailyAvg.toFixed(1)}
-            <span className="heatmap-stat-unit">h</span>
-          </div>
-          <div className="heatmap-stat-detail">
-            {(() => {
-              const pct = targetHours > 0 ? Math.round((stats.dailyAvg / targetHours) * 100) : 0
-              return tt(`达成 ${pct}%`, `${pct}% achieved`)
-            })()}
-          </div>
-        </div>
-
-        {/* Streak */}
-        <div className="heatmap-stat">
-          <div className="heatmap-stat-label">{tt('连 续', 'Streak')}</div>
-          <div className="heatmap-stat-value">
-            {isCurrentYear ? (
-              <>{stats.streak}<span className="heatmap-stat-unit">{tt('天', 'd')}</span></>
-            ) : (
-              <span style={{ opacity: 0.3 }}>—</span>
-            )}
-          </div>
-          <div className="heatmap-stat-detail">
-            {!isCurrentYear ? (
-              tt('仅当年有效', 'Current year only')
-            ) : stats.streak === 0 ? (
-              <>
-                <div>{tt('再记一天即重启', 'One more day to restart')}</div>
-                {bestStreak > 0 && (
-                  <div style={{ marginTop: 2 }}>{tt(`上次连续 ${bestStreak} 天`, `Last streak: ${bestStreak} days`)}</div>
-                )}
-              </>
-            ) : (
-              <span className="heatmap-streak-pips">
-                {Array.from({ length: streakPips }).map((_, i) => (
-                  <span
-                    key={i}
-                    className="heatmap-streak-pip"
-                    style={{ backgroundColor: `var(--c-active)` }}
-                  />
-                ))}
-                {streakExtra > 0 && (
-                  <span className="heatmap-streak-extra">+{streakExtra} {tt('保持中', 'going')}</span>
-                )}
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Best day */}
-        <div className="heatmap-stat">
-          <div className="heatmap-stat-label">{tt('最 佳', 'Best')}</div>
-          <div className="heatmap-stat-value">
-            {stats.bestDay ? stats.bestDay.hours.toFixed(1) : '-'}
-            {stats.bestDay ? <span className="heatmap-stat-unit">h</span> : null}
-          </div>
-          <div className="heatmap-stat-detail">{bestDayStr}</div>
-        </div>
-
-        {/* Target */}
-        <div className="heatmap-stat">
-          <div className="heatmap-stat-label">{tt('目 标', 'Target')}</div>
-          <div className="heatmap-stat-value">
-            {targetHours.toFixed(1)}
-            <span className="heatmap-stat-unit">h</span>
-          </div>
-          <div className="heatmap-stat-detail">
-            {tt('每日', 'Daily')}
-          </div>
-        </div>
-      </div>
-
-
 
       {/* ── Tooltip ─────────────────────────────────────────── */}
       {tooltip && (
@@ -696,241 +553,3 @@ export function YearHeatmap({ rangeEvents, categories, language, now: _now, anch
 }
 
 // ── Scoped CSS ───────────────────────────────────────────────
-
-export const HEATMAP_CSS = `
-.year-heatmap-root {
-  position: relative;
-  width: 100%;
-  max-width: 1100px;
-  margin: 0 auto;
-  font-family: 'Source Serif 4', 'Noto Serif SC', serif;
-  color: var(--heatmap-ink-1);
-}
-
-/* ── Grid scroll wrapper ──────────────────── */
-.heatmap-grid-scroll {
-  overflow-x: hidden;
-  padding-bottom: 8px;
-  margin-top: 28px;
-}
-.heatmap-grid {
-  display: grid;
-  gap: 4px;
-  width: 100%;
-}
-
-/* ── Month labels ─────────────────────────── */
-.heatmap-month-label {
-  font-family: 'Source Serif 4', 'Noto Serif SC', serif;
-  font-size: 10px;
-  color: var(--heatmap-ink-3);
-  text-align: left;
-  user-select: none;
-  line-height: 20px;
-}
-
-/* ── Day labels ───────────────────────────── */
-.heatmap-day-label {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 10px;
-  color: var(--heatmap-ink-3);
-  text-align: right;
-  padding-right: 4px;
-  line-height: 18px;
-  user-select: none;
-}
-
-/* ── Cells ────────────────────────────────── */
-.heatmap-cell {
-  width: 100%;
-  aspect-ratio: 1;
-  border-radius: 2px;
-  transition: transform 120ms ease-out;
-  cursor: default;
-  position: relative;
-  overflow: hidden;
-}
-.heatmap-cell-fill {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background-color: var(--c-active);
-  pointer-events: none;
-}
-.heatmap-cell:hover {
-  outline: 2px solid var(--heatmap-ink-1);
-  outline-offset: -1px;
-  z-index: 2;
-  box-shadow: 0 0 0 1px var(--heatmap-ink-1), 0 2px 6px rgba(0,0,0,0.15);
-}
-
-.cell-today {
-  outline: 1px solid var(--accent);
-  outline-offset: -1px;
-  z-index: 1;
-}
-.cell-today:hover {
-  outline: 2px solid var(--heatmap-ink-1);
-  outline-offset: -1px;
-  box-shadow: 0 2px 6px rgba(0,0,0,0.15);
-}
-
-.cell-future {
-  background: transparent !important;
-  pointer-events: none;
-}
-.cell-future .heatmap-cell-fill {
-  display: none;
-}
-.cell-future:hover {
-  transform: none;
-  box-shadow: none;
-}
-
-/* ── Legend ───────────────────────────────── */
-.heatmap-legend {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  margin-top: 24px;
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 13px;
-  color: var(--heatmap-ink-3);
-}
-.heatmap-legend-swatch {
-  width: 14px;
-  height: 14px;
-  border-radius: 2px;
-  background-color: var(--heatmap-bg-cell-empty);
-  position: relative;
-}
-.heatmap-legend-swatch::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background-color: var(--c-active);
-}
-
-/* ── Legend text ──────────────────────────── */
-.heatmap-legend-text {
-  text-align: center;
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 11px;
-  color: var(--heatmap-ink-3);
-  margin-top: 8px;
-}
-
-/* ── Stats bar ────────────────────────────── */
-.heatmap-stats-bar {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  border-top: 1px solid var(--heatmap-rule);
-  border-bottom: 1px solid var(--heatmap-rule);
-  margin-top: 28px;
-}
-.heatmap-stats-compact {
-  grid-template-columns: repeat(2, 1fr);
-}
-.heatmap-stat {
-  padding: 16px 14px;
-  border-right: 1px solid var(--heatmap-rule);
-}
-.heatmap-stat:last-child {
-  border-right: none;
-}
-.heatmap-stats-compact .heatmap-stat:nth-child(even) {
-  border-right: none;
-}
-.heatmap-stat-label {
-  font-family: 'Noto Serif SC', serif;
-  font-size: 11px;
-  color: var(--heatmap-ink-3);
-  letter-spacing: 0.4em;
-  margin-bottom: 8px;
-}
-.heatmap-stat-value {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 28px;
-  font-weight: 400;
-  color: var(--heatmap-ink-1);
-  line-height: 1.1;
-  margin-bottom: 6px;
-}
-.heatmap-stat-unit {
-  font-size: 14px;
-  color: var(--heatmap-ink-2);
-  margin-left: 2px;
-}
-.heatmap-stat-detail {
-  font-family: 'Source Serif 4', 'Noto Serif SC', serif;
-  font-size: 11px;
-  color: var(--heatmap-ink-3);
-}
-
-/* ── Streak pips ──────────────────────────── */
-.heatmap-streak-pips {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-.heatmap-streak-pip {
-  display: inline-block;
-  width: 4px;
-  height: 16px;
-  border-radius: 1px;
-}
-.heatmap-streak-extra {
-  margin-left: 6px;
-  font-family: 'Source Serif 4', 'Noto Serif SC', serif;
-  font-size: 11px;
-  color: var(--heatmap-ink-2);
-}
-
-/* ── Footer ───────────────────────────────── */
-.heatmap-footer {
-  text-align: center;
-  margin-top: 56px;
-}
-.heatmap-footer-rule {
-  color: var(--heatmap-ink-3);
-  font-family: 'Noto Serif SC', serif;
-  font-size: 13px;
-  letter-spacing: 0.5em;
-  margin-bottom: 24px;
-}
-.heatmap-footer-quote {
-  font-family: 'Noto Serif SC', serif;
-  font-style: italic;
-  font-size: 14px;
-  color: var(--heatmap-ink-2);
-  margin: 0;
-}
-
-/* ── Tooltip ──────────────────────────────── */
-.heatmap-tooltip {
-  position: absolute;
-  z-index: 50;
-  pointer-events: none;
-  transform: translateX(-50%);
-  background: var(--heatmap-ink-1);
-  color: var(--heatmap-bg);
-  padding: 8px 12px;
-  border-radius: 4px;
-  font-family: 'Source Serif 4', 'Noto Serif SC', serif;
-  font-size: 12px;
-  line-height: 1.5;
-  white-space: nowrap;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.18);
-}
-.heatmap-tooltip-date {
-  font-weight: 500;
-  margin-bottom: 2px;
-}
-.heatmap-tooltip-hours {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 11px;
-  opacity: 0.85;
-}
-`

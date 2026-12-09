@@ -1,3 +1,4 @@
+import './ReviewPage.css'
 /**
  * 复盘域宿主页。
  *
@@ -84,7 +85,6 @@ export function ReviewPage() {
 
   return (
     <EasternStatsShell>
-      <style>{REVIEW_PAGE_CSS}</style>
 
       {isLoading && rangeEvents.length === 0 && (
         <div className="flex items-center justify-center min-h-[400px] flex-1">
@@ -100,7 +100,7 @@ export function ReviewPage() {
           </p>
           <button
             onClick={() => loadRange(Date.now() - 3 * 365 * 24 * 60 * 60_000, Date.now())}
-            className="inline-flex items-center justify-center rounded-lg text-white bg-accent px-4 py-2 text-sm font-medium transition-colors duration-200 cursor-pointer border-none"
+            className="inline-flex items-center justify-center rounded-lg text-accent-contrast bg-accent-solid px-4 py-2 text-sm font-medium transition-colors duration-200 cursor-pointer border-none"
           >
             重试
           </button>
@@ -125,20 +125,3 @@ export function ReviewPage() {
     </EasternStatsShell>
   )
 }
-
-const REVIEW_PAGE_CSS = `
-.routine-container {
-  width: 100%;
-  max-width: none;
-  margin: 0 auto;
-  padding: 18px 20px 20px;
-  border: 1px solid color-mix(in srgb, var(--border-subtle) 84%, transparent);
-  border-radius: 18px;
-  background: color-mix(in srgb, var(--surface-raised) 92%, var(--surface-base));
-  box-shadow: inset 0 1px 0 var(--surface-lit);
-}
-
-@media (max-width: 719px) {
-  .routine-container { padding: 14px 12px; border-radius: 14px; }
-}
-`

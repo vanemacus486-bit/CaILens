@@ -24,7 +24,7 @@ export function WeekDateHeader({ days, highlightedDayMs, onDayClick }: WeekDateH
           <div
             key={day.getTime()}
             className={cn(
-              'week-date-cell flex flex-col items-center justify-center select-none cursor-default bg-transparent hover:bg-surface-sunken/25 transition-colors duration-150 border-b border-grid-line-date-sep relative',
+              'week-date-cell flex flex-col items-center justify-center select-none cursor-default bg-transparent hover:bg-surface-hover/25 transition-colors duration-150 border-b border-grid-line-date-sep relative',
               day.getTime() > new Date().setHours(23, 59, 59, 999) && 'week-date-future',
               highlightedDayMs != null && day.getTime() === highlightedDayMs && 'bg-accent/15 ring-1 ring-accent/40',
             )}

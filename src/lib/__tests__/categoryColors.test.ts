@@ -27,6 +27,21 @@ describe('category color synchronization', () => {
     expect(style.getPropertyValue('--event-custom-id-fill')).toBe('')
     expect(style.getPropertyValue('--cat-sleep')).toBe('')
   })
+  it('hex 分类的底色混进画布而不是桌面底色，深色下不会比周围更暗', () => {
+    vi.spyOn(window, 'getComputedStyle').mockImplementation(() => {
+      const style = document.createElement('span').style
+      vi.spyOn(style, 'getPropertyValue').mockImplementation(() => '#112233')
+      return style
+    })
+    const store = createStore<{ categories: Category[] }>(() => ({
+      categories: [{ ...DEFAULT_CATEGORIES[0], color: '#ff1234' }],
+    }))
+    cleanup = installCategoryColors(store)
+    const bg = document.documentElement.style.getPropertyValue('--event-accent-bg')
+    expect(bg).toBe('color-mix(in srgb, #ff1234 18%, var(--surface-raised))')
+    expect(bg).not.toContain('--surface-base')
+  })
+
   it('re-resolves token colors when the theme changes and cleans up on disposal', async () => {
     vi.spyOn(window, 'getComputedStyle').mockImplementation(() => {
       const style = document.createElement('span').style

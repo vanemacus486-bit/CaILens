@@ -11,6 +11,7 @@ import type { ChroniclePhase, ChronicleTask } from '@/domain/chronicle'
 import type { StorageAdapter, StorageTable, QueryOptions, HygieneLogRecord } from './StorageAdapter'
 import {
   isTauri,
+  getStorageRoot,
   readDirWithContent,
   readTextFile,
   writeTextFile,
@@ -30,7 +31,11 @@ const FS_WATCH_DEBOUNCE_MS = 250
 const CURRENT_SCHEMA_VERSION = 1
 
 function joinPath(...parts: string[]): string {
-  return parts.map((p) => p.replace(/[\\/]+/g, '/').replace(/\/$/, '')).filter(Boolean).join('/')
+  const unc = /^[\\/]{2}[^\\/]/.test(parts[0] ?? '')
+  const joined = parts.filter(Boolean).join('/').replace(/[\\/]+/g, '/').replace(/\/$/, '')
+  if (unc) return `/${joined}`
+  if (/^[A-Za-z]:$/.test(joined)) return `${joined}/`
+  return joined || (parts[0]?.startsWith('/') ? '/' : '')
 }
 
 function pad2(n: number): string {
@@ -1039,7 +1044,7 @@ export class FileSystemAdapter implements StorageAdapter {
   }
 
   setRootPath(path: string): void {
-    this.rootPath = path.replace(/[\\/]+/g, '/').replace(/\/+$/, '')
+    this.rootPath = joinPath(path)
     // Re-create tables with the updated root path
     this.events = new EventsFsTable(this.index, this.rootPath)
     this.categories = new CategoriesFsTable(this.index, this.rootPath)
@@ -1062,19 +1067,9 @@ export class FileSystemAdapter implements StorageAdapter {
       throw new Error('FileSystemAdapter requires Tauri environment')
     }
 
-    // Read root path from app config
-    try {
-      const { appDataDir } = await import('@tauri-apps/api/path')
-      const appDir = await appDataDir()
-      const configPath = joinPath(appDir, 'cailens-config.json')
-      const configContent = await readTextFile(configPath)
-      const config = JSON.parse(configContent)
-      if (config.storagePath) {
-        this.setRootPath(config.storagePath)
-      }
-    } catch {
-      // No config yet �?folder selector will set it
-    }
+    // Only Rust's fixed config / native picker can establish filesystem authority.
+    const root = await getStorageRoot()
+    if (root) this.setRootPath(root)
 
     if (this.rootPath) {
       // 启动只加载首屏必需(单文件表 + 最近事件),其余历史事件由
@@ -1229,14 +1224,9 @@ export class FileSystemAdapter implements StorageAdapter {
     try { await stopTauriWatching() } catch { /* ignore */ }
   }
 
-  /** Save the storage root path to Tauri app config */
+  /** Compatibility hook: persistence belongs to the Rust native picker. */
   async persistConfig(): Promise<void> {
-    if (!this.rootPath) return
-    const { appDataDir } = await import('@tauri-apps/api/path')
-    const appDir = await appDataDir()
-    const configPath = joinPath(appDir, 'cailens-config.json')
-    await createDirAll(appDir)
-    const content = JSON.stringify({ storagePath: this.rootPath, schemaVersion: CURRENT_SCHEMA_VERSION }, null, 2)
-    await writeTextFile(configPath, content)
+    const root = await getStorageRoot()
+    if (root) this.setRootPath(root)
   }
 }

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
+import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react'
 import { Utensils, X } from 'lucide-react'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
@@ -162,6 +162,7 @@ export function FloatingEventCard({
   const hygieneActivities = useAppSettingsStore((s) => s.settings.hygieneActivities) ?? DEFAULT_HYGIENE_ACTIVITIES
   const isEditing = !!editingEvent
   const en = useAppSettingsStore(s => s.settings.language) === 'en'
+  const [draftNow] = useState(() => Date.now())
   const [repeat, setRepeat] = useState<WeeklyRepeatRule | undefined>()
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
@@ -240,14 +241,12 @@ export function FloatingEventCard({
   const draft = useMemo(
     () => parseEventDraft(title, {
       baseDate: baseDayTs,
-      now: Date.now(),
+      now: draftNow,
       defaultCategoryId: categoryId,
       categories,
       defaultSpan: { start: effectiveStartTs, end: effectiveEndTs },
     }),
-    // effectiveStartTs/effectiveEndTs 由 startStr/endStr 派生，已在下面依赖里
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [title, baseDayTs, categoryId, categories, startStr, endStr, crossDay],
+    [title, baseDayTs, draftNow, categoryId, categories, effectiveStartTs, effectiveEndTs],
   )
 
   // 解析出显式/时长时间时，把时间控件同步过去（输入框与头部时间条保持一致）
@@ -308,6 +307,8 @@ export function FloatingEventCard({
 
   // Refs
   const inputRef = useRef<HTMLInputElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
+  const composingRef = useRef(false)
   /** 睡眠时间横轴的轨道元素，拖拽时按它的宽度换算时间 */
   const sleepBandRef = useRef<HTMLDivElement>(null)
   /**
@@ -315,14 +316,13 @@ export function FloatingEventCard({
    * 改入睡时刻会连带改日期基准，醒来时刻的绝对时间也随之变。
    */
   const sleepLiveRef = useRef({ startTs: 0, endTs: 0, baseDayTs: 0 })
-  sleepLiveRef.current = { startTs: effectiveStartTs, endTs: effectiveEndTs, baseDayTs }
+  useLayoutEffect(() => {
+    sleepLiveRef.current = { startTs: effectiveStartTs, endTs: effectiveEndTs, baseDayTs }
+  }, [effectiveStartTs, effectiveEndTs, baseDayTs])
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const handleSaveRef = useRef(handleSave)
-  handleSaveRef.current = handleSave
 
   // Popover 锚点：包成 virtualRef 以匹配 Radix Measurable 接口
-  const virtualRef = useRef<HTMLElement>(null!)
-  virtualRef.current = anchorEl
+  const virtualRef = useMemo(() => ({ current: anchorEl }), [anchorEl])
 
   // ── Derived ─────────────────────────────────────────
 
@@ -362,6 +362,10 @@ export function FloatingEventCard({
 
   useEffect(() => {
     if (!open) return
+    if (mode === 'sleep') {
+      contentRef.current?.focus()
+      return
+    }
     const timer = setTimeout(() => inputRef.current?.focus(), 50)
     return () => clearTimeout(timer)
   }, [open, mode])
@@ -375,11 +379,13 @@ export function FloatingEventCard({
       return
     }
 
+    let cancelled = false
     if (debounceRef.current) clearTimeout(debounceRef.current)
     debounceRef.current = setTimeout(async () => {
       try {
         const repo = getEventRepo()
         const results = await repo.search(q, 40)
+        if (cancelled) return
         const freq = new Map<string, number>()
         for (const e of results) {
           if (mode === 'meal-food') {
@@ -397,11 +403,12 @@ export function FloatingEventCard({
           .map(([t, count]) => ({ title: t, count }))
         setSuggestions(matches)
       } catch {
-        setSuggestions([])
+        if (!cancelled) setSuggestions([])
       }
     }, 150)
 
     return () => {
+      cancelled = true
       if (debounceRef.current) clearTimeout(debounceRef.current)
     }
   }, [title, categoryId, mode])
@@ -417,6 +424,20 @@ export function FloatingEventCard({
     setSuggestions([])
   }, [])
 
+  const handleTitleChange = useCallback((value: string) => {
+    setTitle(value)
+    if (mode === 'meal-food') return
+    let nextSleepType: SleepSubType
+    switch (value.trim()) {
+      case '睡眠': case '睡觉': nextSleepType = 'main'; break
+      case '小睡': nextSleepType = 'nap'; break
+      case '失眠': nextSleepType = 'insomnia'; break
+      default: return
+    }
+    setSleepType(nextSleepType)
+    selectCategory('stone')
+  }, [mode, selectCategory])
+
   function cycleMealOrder() {
     setMealOrderOverride((prev) => {
       const current = prev ?? inferMealOrder(effectiveStartTs)
@@ -427,13 +448,15 @@ export function FloatingEventCard({
   }
 
   const acceptSuggestion = useCallback((s: AutocompleteSuggestion) => {
-    setTitle(s.title)
+    handleTitleChange(s.title)
     setSuggestions([])
-  }, [])
+  }, [handleTitleChange])
 
   // ── Keyboard handler ────────────────────────────────
 
-  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
+  function handleKeyDown(e: React.KeyboardEvent) {
+    if (composingRef.current || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return
+
     // Tab → accept inline completion
     if (e.key === 'Tab' && !e.shiftKey) {
       if (topSuggestion) {
@@ -453,23 +476,12 @@ export function FloatingEventCard({
     // Enter → 保存并关闭（一次输入一次结束）；Esc 才退出
     if (e.key === 'Enter') {
       e.preventDefault()
-      void handleSaveRef.current()
+      void handleSave()
       return
     }
 
-    // Escape → 先退吃饭子模式，再关卡片
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      if (savingRef.current || showCancelSeries) return
-      if (mode === 'meal-food') {
-        setMode('chores')
-        setTitle('')
-      } else {
-        onClose()
-      }
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [topSuggestion, mode, selectCategory, acceptSuggestion, showCancelSeries])
+    // Escape 统一交给 Radix onEscapeKeyDown，避免关闭处理执行两次。
+  }
 
   // ── Save logic ──────────────────────────────────────
 
@@ -1318,7 +1330,7 @@ export function FloatingEventCard({
         <CardInput
           inputRef={inputRef}
           value={title}
-          onChange={setTitle}
+          onChange={handleTitleChange}
           onKeyDown={handleKeyDown}
           placeholder={placeholderText}
           accent={catColor}
@@ -1436,6 +1448,14 @@ export function FloatingEventCard({
       <Popover open>
         <PopoverAnchor virtualRef={virtualRef} />
         <PopoverContent
+          ref={contentRef}
+          tabIndex={-1}
+          onCompositionStartCapture={() => { composingRef.current = true }}
+          onCompositionEndCapture={() => { composingRef.current = false }}
+          onKeyDown={(e) => {
+            // 睡眠模式不再有标题输入框；仅在容器聚焦时承接下一次 Enter。
+            if (mode === 'sleep' && e.target === e.currentTarget) handleKeyDown(e)
+          }}
           side="right"
           align="start"
           sideOffset={8}
@@ -1467,7 +1487,16 @@ export function FloatingEventCard({
                 boxShadow: 'inset 0 1px 0 var(--paper-card-lit), 0 2px 8px rgba(43,38,32,0.045)',
               }}
           onPointerDownOutside={e => { if (showCancelSeries || savingRef.current) e.preventDefault(); else onClose() }}
-          onEscapeKeyDown={e => { if (showCancelSeries || savingRef.current) e.preventDefault(); else onClose() }}
+          onEscapeKeyDown={e => {
+            e.preventDefault()
+            if (composingRef.current || e.isComposing || e.keyCode === 229 || showCancelSeries || savingRef.current) return
+            if (mode === 'meal-food') {
+              setMode('chores')
+              setTitle('')
+            } else {
+              onClose()
+            }
+          }}
           onOpenAutoFocus={(e) => e.preventDefault()}
         >
           {editingEvent?.recurrence && <div className="px-[15px] pt-2 text-xs text-text-secondary">

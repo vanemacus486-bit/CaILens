@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, useCallback } from 'react'
+import { useEffect, useMemo, useState, useRef, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Archive, Plus, RotateCcw } from 'lucide-react'
 import { useT } from '@/i18n/useT'
+import { fireAndForget } from '@/lib/fireAndForget'
 import { useProjectStore } from '@/stores/projectStore'
 import { useTodoStore } from '@/stores/todoStore'
 import { sortTodos, calcProjectProgress } from '@/domain/todo'
@@ -16,10 +17,11 @@ export function ProjectDetailPage() {
   const { todos, isLoaded: todosLoaded, loadTodos, toggleComplete, deleteTodo, updateTodo, createTodo } = useTodoStore()
 
   const [newTodoTitle, setNewTodoTitle] = useState('')
+  const savingRef = useRef(false)
 
   useEffect(() => {
-    if (!isLoaded) loadProjects()
-    if (!todosLoaded) loadTodos()
+    if (!isLoaded) fireAndForget(loadProjects(), '加载项目')
+    if (!todosLoaded) fireAndForget(loadTodos(), '加载待办')
   }, [isLoaded, loadProjects, todosLoaded, loadTodos])
 
   const project = projects.find((p) => p.id === projectId)
@@ -33,9 +35,16 @@ export function ProjectDetailPage() {
 
   const handleCreateTodo = useCallback(() => {
     const title = newTodoTitle.trim()
-    if (!title || !projectId) return
-    createTodo({ title, projectId })
-    setNewTodoTitle('')
+    if (!title || !projectId || savingRef.current) return
+    savingRef.current = true
+    fireAndForget((async () => {
+      try {
+        await createTodo({ title, projectId })
+        setNewTodoTitle((current) => current.trim() === title ? '' : current)
+      } finally {
+        savingRef.current = false
+      }
+    })(), '创建待办')
   }, [newTodoTitle, projectId, createTodo])
 
   const handleKeyDown = useCallback(
@@ -114,7 +123,7 @@ export function ProjectDetailPage() {
           {project.status === 'active' && (
             <button
               onClick={() => archiveProject(project.id)}
-              className="flex items-center gap-1.5 h-8 px-3 rounded-md text-xs font-sans text-text-secondary border border-border-subtle hover:bg-surface-sunken cursor-pointer bg-transparent transition-colors"
+              className="flex items-center gap-1.5 h-8 px-3 rounded-md text-xs font-sans text-text-secondary border border-border-subtle hover:bg-surface-hover cursor-pointer bg-transparent transition-colors"
             >
               <Archive size={14} strokeWidth={1.75} />
               {'归档'}
@@ -125,7 +134,7 @@ export function ProjectDetailPage() {
             className={`flex items-center gap-1.5 h-8 px-3 rounded-md text-xs font-sans border transition-colors cursor-pointer bg-transparent ${
               project.dailyRepeat
                 ? 'border-accent text-accent'
-                : 'border-border-subtle text-text-secondary hover:bg-surface-sunken'
+                : 'border-border-subtle text-text-secondary hover:bg-surface-hover'
             }`}
           >
             <RotateCcw size={14} strokeWidth={1.75} />
@@ -151,7 +160,7 @@ export function ProjectDetailPage() {
           <button
             onClick={handleCreateTodo}
             disabled={!newTodoTitle.trim()}
-            className="h-10 w-10 flex items-center justify-center rounded-xl bg-accent text-white hover:opacity-90 disabled:opacity-40 transition-opacity cursor-pointer border-none"
+            className="h-10 w-10 flex items-center justify-center rounded-xl bg-accent-solid text-accent-contrast hover:opacity-90 disabled:opacity-40 transition-opacity cursor-pointer border-none"
           >
             <Plus size={18} strokeWidth={1.75} />
           </button>

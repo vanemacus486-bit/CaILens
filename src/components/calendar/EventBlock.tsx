@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
-import { Moon, Utensils } from 'lucide-react'
+import { Moon, StickyNote, Utensils } from 'lucide-react'
 
 import type { PositionedEvent } from '@/domain/layout'
 import type { CalendarEvent, EventColor } from '@/domain/event'
@@ -9,6 +9,7 @@ import { MAX_OVERLAP_COLUMNS } from '@/features/week-view/constants'
 import { useEventDrag, type DragState } from '@/features/week-view/hooks/useEventDrag'
 import { useDragToResize } from '@/features/week-view/hooks/useDragToResize'
 import type { WeekDensityMode } from '@/domain/weekDensity'
+import { useT } from '@/i18n/useT'
 import {
   ContextMenu, ContextMenuContent, ContextMenuItem,
   ContextMenuSeparator, ContextMenuTrigger,
@@ -53,6 +54,8 @@ interface EventBlockProps {
   highlightedEventId?: string | null
   densityMode?:       WeekDensityMode
   onTypedEdit?:       (event: CalendarEvent, el: HTMLElement) => void
+  /** 右键「添加注释 / 编辑注释」，由周视图弹出注释输入框 */
+  onNoteEdit?:        (event: CalendarEvent, el: HTMLElement) => void
 }
 
 function fmtHM(ts: number): string {
@@ -64,14 +67,17 @@ export const EventBlock = React.memo(function EventBlock({
   positioned, columnDate, onClick, onColorChange, onEdit, onDuplicate, onDelete,
   onDragMove, onDragStart, onDragStateChange, onResize, weekDays, gridRef,
   isCardOpen = false, highlightedEventId, densityMode = 'progressing',
-  onTypedEdit,
+  onTypedEdit, onNoteEdit,
 }: EventBlockProps) {
   const categories = useCategoryStore((s) => s.categories)
+  const t = useT()
   const { event, rowStart, rowEnd, columnIndex, totalColumns, startsBeforeDay, endsAfterDay } = positioned
   const { gridColumnStart, gridColumnEnd } = colSpan(columnIndex, totalColumns)
 
   const divRef = useRef<HTMLDivElement>(null)
   const [blockSize, setBlockSize] = useState({ width: 0, height: 0 })
+  // 点了「注释」后，别让右键菜单把焦点抢回块上（会盖掉注释框的自动聚焦）
+  const noteRequestedRef = useRef(false)
 
   // Measure actual rendered height; short blocks get min-height so they're
   // always at least MIN_BLOCK_PX tall (even if grid row is ~9px).
@@ -158,6 +164,15 @@ export const EventBlock = React.memo(function EventBlock({
       ? <Moon size={10} strokeWidth={1.8} />
       : null
 
+  // 块太矮、放不下描述文字时，用一个小图标提示「这条记录有注释」
+  const noteMarker = event.description && !showDescription
+    ? (
+        <span className="flex-shrink-0 flex items-center" title={event.description} aria-hidden="true">
+          <StickyNote size={10} strokeWidth={1.8} className="opacity-45" />
+        </span>
+      )
+    : null
+
   const iconHandler = typedIcon
     ? {
         onClick: (e: React.MouseEvent) => {
@@ -175,7 +190,7 @@ export const EventBlock = React.memo(function EventBlock({
     : null
 
   return (
-    <ContextMenu>
+    <ContextMenu onOpenChange={(open) => { if (open) noteRequestedRef.current = false }}>
       <ContextMenuTrigger asChild>
         <div
           ref={divRef}
@@ -250,6 +265,7 @@ export const EventBlock = React.memo(function EventBlock({
                       {...iconHandler}
                     >{typedIcon}</span>
                   )}
+                  {noteMarker}
                   <p
                     className="flex-1 font-ui truncate min-w-0 leading-tight"
                     style={{ fontSize: dense ? 11 : 12, fontWeight: 600, color: 'var(--ink)' }}
@@ -271,6 +287,7 @@ export const EventBlock = React.memo(function EventBlock({
                       {...iconHandler}
                     >{typedIcon}</span>
                   )}
+                  {noteMarker}
                   <p
                     className="flex-1 font-ui truncate min-w-0 leading-tight"
                     style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}
@@ -300,6 +317,7 @@ export const EventBlock = React.memo(function EventBlock({
                       {...iconHandler}
                     >{typedIcon}</span>
                   )}
+                  {noteMarker}
                   <p
                     className="flex-1 truncate min-w-0 leading-tight"
                     style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)', fontFamily: 'var(--font-ui)' }}
@@ -346,7 +364,14 @@ export const EventBlock = React.memo(function EventBlock({
         </div>
       </ContextMenuTrigger>
 
-      <ContextMenuContent>
+      <ContextMenuContent
+        onCloseAutoFocus={(e) => {
+          if (noteRequestedRef.current) {
+            noteRequestedRef.current = false
+            e.preventDefault()
+          }
+        }}
+      >
         <div className="flex items-center gap-1.5 px-2.5 py-2">
           {categories.filter((cat) => !cat.deletedAt).map(({ id: c }) => (
             <button
@@ -367,11 +392,18 @@ export const EventBlock = React.memo(function EventBlock({
 
         <ContextMenuSeparator />
 
-        <ContextMenuItem onSelect={() => onEdit(event, divRef.current!)}>Edit</ContextMenuItem>
-        <ContextMenuItem onSelect={() => onDuplicate(event.id)}>Duplicate</ContextMenuItem>
+        <ContextMenuItem onSelect={() => {
+          noteRequestedRef.current = true
+          onNoteEdit?.(event, divRef.current!)
+        }}>
+          <StickyNote size={14} strokeWidth={1.8} className="opacity-60" />
+          {t('eventBlock.noteLabel')}
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={() => onEdit(event, divRef.current!)}>{t('eventBlock.edit')}</ContextMenuItem>
+        <ContextMenuItem onSelect={() => onDuplicate(event.id)}>{t('eventBlock.duplicate')}</ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem onSelect={() => onDelete(event.id)} className="text-color-text-danger focus:text-color-text-danger">
-          Delete
+          {t('common.delete')}
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>

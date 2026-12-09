@@ -114,9 +114,14 @@ describe('SleepScatterChart rendering', () => {
 
     // Correct wrap-aware averages: bed ~23:30, wake ~07:30, duration 8h —
     // avgWake - avgBed (mod 24) reconciles with avgDuration.
+    const ticks = container.querySelectorAll('[data-sleep-time-tick]')
+    expect(ticks).toHaveLength(6)
+    expect(Array.from(ticks).map((tick) => tick.textContent)).toEqual(['18:00', '22:00', '02:00', '06:00', '10:00', '14:00'])
     expect(container.textContent).toContain('23:30')
     expect(container.textContent).toContain('07:30')
-    expect(container.textContent).toContain('8h 00m')
+    expect(container.querySelector('.stats-metric-bar')).toBeNull()
+    fireEvent.mouseMove(container.querySelector('[data-sleep-capture]')!, { clientX: 0 })
+    expect(container.querySelector('[data-sleep-tooltip]')).toHaveTextContent('8h 00m')
 
     // The old naive mean produced 11:30 for avgBed — must not reappear.
     expect(container.textContent).not.toContain('11:30')

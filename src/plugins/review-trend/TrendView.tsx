@@ -12,6 +12,7 @@ import { HabitTrendCard } from '@/components/stats/charts/HabitTrendCard'
 import { StatsHeader } from '@/components/stats/charts/StatsHeader'
 import { StatsRail } from '@/components/stats/charts/StatsRail'
 import { useReviewQuery } from '@/components/stats/charts/useReviewQuery'
+import { useStatsDateNavigation } from '@/components/stats/useStatsDateNavigation'
 
 const CATEGORY_IDS: CategoryId[] = ['accent', 'sage', 'sand', 'sky', 'rose', 'stone']
 const STORAGE_KEY = 'cailens-trend-categories'
@@ -38,8 +39,6 @@ function loadSelection(): CategoryId[] {
   return ['accent']
 }
 
-const TITLES: Record<string, string> = { day: '日趋势', week: '周趋势', month: '月趋势' }
-
 /** 步进按钮的 tooltip / aria-label，随粒度变化 */
 const STEP_LABELS: Record<string, { prev: string; next: string }> = {
   day: { prev: '前一天', next: '后一天' },
@@ -56,6 +55,7 @@ function rangeLabelOf(period: string, anchor: Date): string {
 }
 
 export function TrendView() {
+  const openDate = useStatsDateNavigation()
   const { period, anchor, setPeriod, setDate } = useReviewQuery()
   const rangeEvents = useEventStore((s) => s.rangeEvents)
   const categories = useCategoryStore((s) => s.categories)
@@ -105,18 +105,18 @@ export function TrendView() {
   return (
     <>
       <StatsHeader
-        title={TITLES[period] ?? '周趋势'}
+        title="趋势"
         subtitle={rangeLabel}
         segments={SEGMENTS}
         value={period}
         onChange={setPeriod}
         rail={<StatsRail mode="multi" selected={selected} onToggle={toggle} />}
-        inlineControls
         onStep={step}
         stepLabel={STEP_LABELS[period]}
       />
       <div className="time-category-stack">
         <CategoryTrendChart
+          onDateSelect={openDate}
           history={history}
           categories={categories}
           periodType={period}

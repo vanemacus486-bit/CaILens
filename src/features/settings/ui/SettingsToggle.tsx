@@ -32,7 +32,7 @@ export function SettingsToggle({
         'relative h-[22px] w-[40px] shrink-0 cursor-pointer rounded-full border-none p-0 transition-colors duration-200',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised',
         disabled && 'cursor-not-allowed opacity-50',
-        checked ? 'bg-accent' : 'bg-surface-sunken ring-1 ring-inset ring-border-subtle',
+        checked ? 'bg-accent-solid' : 'bg-surface-sunken ring-1 ring-inset ring-border-subtle',
       )}
     >
       <span

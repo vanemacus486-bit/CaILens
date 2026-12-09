@@ -1,0 +1,17 @@
+.habit-trend {
+  margin-top: 36px;
+  padding-top: 24px;
+  border-top: 1px solid var(--heatmap-rule, rgba(0,0,0,0.1));
+  font-family: 'Source Serif 4', 'Noto Serif SC', serif;
+}
+.habit-trend-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.habit-trend-title { font-size: 18px; font-weight: 600; color: var(--heatmap-ink-1, #2b2b2b); }
+.habit-trend-legend { font-size: 11px; color: var(--heatmap-ink-3, #999); }
+.habit-trend-plan { margin-bottom: 20px; }
+.habit-trend-plan-name { font-size: 13px; font-weight: 600; color: var(--heatmap-ink-2, #555); margin-bottom: 8px; }
+.habit-trend-streams { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px 24px; }
+.habit-trend-stream-head { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; margin-bottom: 2px; }
+.habit-trend-stream-name { }
+.habit-trend-dir-note { font-size: 10px; font-weight: 400; color: var(--heatmap-ink-3, #999); margin-left: 2px; }
+.habit-trend-chart { height: 112px; }
+.habit-trend .recharts-cartesian-axis-tick text { fill: var(--ink-3, #999) !important; }

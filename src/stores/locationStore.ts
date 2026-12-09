@@ -168,7 +168,7 @@ export const useLocationStore = create<LocationState>()((set, get) => ({
     })
 
     // 自动刷新新城市的天气
-    get().refreshCityWeather(newIndex)
+    await get().refreshCityWeather(newIndex)
   },
 
   removeCity: async (index: number) => {
@@ -233,7 +233,7 @@ export const useLocationStore = create<LocationState>()((set, get) => ({
     const city = state.savedCities[index]
     const key = cityWeatherKey(city.latitude, city.longitude)
     if (!state.weatherMap[key]) {
-      get().refreshCityWeather(index)
+      await get().refreshCityWeather(index)
     }
   },
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { getISOWeek } from 'date-fns'
 import { addWeeks, getWeekDays, isEventOnDay, formatISODate, parseISODate, getWeekStart, snapToHourStart } from '@/domain/time'
@@ -14,7 +14,9 @@ import { useUIStore } from '@/stores/uiStore'
 import { useWeekFromURL } from './hooks/useWeekFromURL'
 import type { DragState } from './hooks/useEventDrag'
 import { WeekDateHeader } from './WeekDateHeader'
+import { WeekSlide } from './WeekSlide'
 import { EventDetailCard } from './EventDetailCard'
+import { EventNotePopover } from './EventNotePopover'
 import { WeekEmptyState } from './WeekEmptyState'
 import { MonthView } from '@/features/month-view/MonthView'
 import { FloatingEventCard } from '@/features/quick-log/FloatingEventCard'
@@ -30,6 +32,10 @@ export function WeekView() {
   const [searchParams, setSearchParams] = useSearchParams()
 
   const events             = useEventStore((s) => s.events)
+  const loadedWeekStart    = useEventStore((s) => s.loadedWeekStart)
+  const isFetching         = useEventStore((s) => s.isFetching)
+  // Keep dates paired with their loaded events; the URL may already request a later week.
+  const displayedWeekStart = useMemo(() => new Date(loadedWeekStart ?? weekStart.getTime()), [loadedWeekStart, weekStart])
   const allEvents          = useEventStore((s) => s.allEvents)
   const isLoading          = useEventStore((s) => s.isLoading)
   const loadError          = useEventStore((s) => s.loadError)
@@ -106,6 +112,9 @@ export function WeekView() {
   const [cardState, setCardState] = useState<CardState>({ mode: 'none' })
   const [activeDragState, setActiveDragState] = useState<DragState>({ phase: 'idle', ghostStyle: null })
 
+  // 事件块右键「添加注释」的轻量输入框
+  const [noteEditor, setNoteEditor] = useState<{ event: CalendarEvent; anchorEl: HTMLElement } | null>(null)
+
   // FloatingEventCard state (unified create/edit)
   const [floatingCard, setFloatingCard] = useState<{
     open: boolean
@@ -117,13 +126,22 @@ export function WeekView() {
     open: false, anchorEl: null, times: null, color: 'accent', editingEvent: undefined,
   })
 
+  useEffect(() => {
+    setCardState({ mode: 'none' })
+    setFloatingCard((previous) => ({ ...previous, open: false }))
+    setNoteEditor(null)
+    setActiveDragState({ phase: 'idle', ghostStyle: null })
+  }, [weekStart])
+
   const cardStateRef = useRef(cardState)
-  cardStateRef.current = cardState
+  useLayoutEffect(() => {
+    cardStateRef.current = cardState
+  }, [cardState])
 
   const handledOpenEventRef = useRef<string | null>(null)
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const days = useMemo(() => getWeekDays(weekStart), [weekStart])
+  const days = useMemo(() => getWeekDays(displayedWeekStart), [displayedWeekStart])
 
   const eventsByDay = useMemo(() => {
     const map = new Map<number, CalendarEvent[]>()
@@ -155,7 +173,7 @@ export function WeekView() {
   // Handle ?openEvent=<id> from search navigation
   useEffect(() => {
     const openEventId = searchParams.get('openEvent')
-    if (!openEventId || events.length === 0) return
+    if (!openEventId || events.length === 0 || loadedWeekStart !== weekStart.getTime()) return
     if (handledOpenEventRef.current === openEventId) return
     handledOpenEventRef.current = openEventId
 
@@ -170,7 +188,7 @@ export function WeekView() {
     }
 
     requestAnimationFrame(() => {
-      const el = document.querySelector<HTMLElement>(`[data-event-id="${openEventId}"]`)
+      const el = document.querySelector<HTMLElement>(`.week-slide-pane:not(.week-slide-outgoing) [data-event-id="${openEventId}"]`)
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' })
         setHighlightedEventId(openEventId)
@@ -183,8 +201,7 @@ export function WeekView() {
         return next
       }, { replace: true })
     })
-  }, [events, searchParams, setSearchParams])
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [events, loadedWeekStart, weekStart, searchParams, setSearchParams])
   useEffect(() => () => { if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current) }, [])
 
   // Auto-close cards if the active event is no longer in the store
@@ -197,7 +214,10 @@ export function WeekView() {
       const still = events.find((e) => e.id === floatingCard.editingEvent!.id)
       if (!still) setFloatingCard((prev) => ({ ...prev, open: false }))
     }
-  }, [cardState, floatingCard.open, floatingCard.editingEvent, events])
+    if (noteEditor && !events.some((e) => e.id === noteEditor.event.id)) {
+      setNoteEditor(null)
+    }
+  }, [cardState, floatingCard.open, floatingCard.editingEvent, noteEditor, events])
 
   const selectedEventId =
     cardState.mode !== 'none' ? cardState.event.id
@@ -265,6 +285,24 @@ export function WeekView() {
     })
   }, [])
 
+  const handleNoteEdit = useCallback((event: CalendarEvent, anchorEl: HTMLElement) => {
+    // 注释输入框和详情卡/浮卡互斥，避免同屏叠两个浮层
+    setCardState({ mode: 'none' })
+    setFloatingCard((prev) => ({ ...prev, open: false }))
+    setNoteEditor({ event, anchorEl })
+  }, [])
+
+  const handleNoteSave = useCallback((note: string | undefined) => {
+    if (!noteEditor) return
+    fireAndForget(
+      updateEvent({ id: noteEditor.event.id, description: note }),
+      'update event note',
+    )
+    setNoteEditor(null)
+  }, [noteEditor, updateEvent])
+
+  const handleNoteClose = useCallback(() => setNoteEditor(null), [])
+
   const handleContextDelete = useCallback((eventId: string) => {
     const ev = events.find((e) => e.id === eventId)
     fireAndForget(
@@ -277,7 +315,7 @@ export function WeekView() {
     if (cs.mode !== 'none' && cs.event.id === eventId) {
       setCardState({ mode: 'none' })
     }
-  }, [deleteEvent])
+  }, [deleteEvent, events])
 
   const handleResize = useCallback((eventId: string, newStartTime: number, newEndTime: number) => {
     fireAndForget(updateEvent({ id: eventId, startTime: newStartTime, endTime: newEndTime }), 'resize event')
@@ -342,88 +380,92 @@ export function WeekView() {
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   useScrollSave(scrollContainerRef, 'week')
   useScrollRestore(scrollContainerRef, 'week')
-  const weekDensity = useMemo(() => computeWeekDensity(events, weekStart), [events, weekStart])
+  const weekDensity = useMemo(() => computeWeekDensity(events, displayedWeekStart), [events, displayedWeekStart])
+  const hasWeek = loadedWeekStart !== null
+  const weekPending = isFetching || (loadedWeekStart !== null && loadedWeekStart !== weekStart.getTime())
 
   return (
     <>
 
       <div className="flex-1 flex min-w-0 min-h-0">
       <div className="week-canvas week-canvas--calendar flex-1 flex flex-col min-w-0 overflow-hidden bg-surface-raised border border-border-subtle rounded-2xl m-3" data-density={weekDensity.mode}>
-        {viewMode === 'week' && (
-          <WeekDateHeader days={days} highlightedDayMs={highlightedDayMs} />
-        )}
-
-        <div className="flex-1 flex flex-col min-h-0">
-          {viewMode === 'month' ? (
-            <MonthView onNavigateToWeek={handleNavigateToWeek} monthDate={selectedDay} />
-          ) : (
-        <div ref={scrollContainerRef} className="relative flex-1 min-h-0 overflow-hidden">
-          {isLoading && events.length === 0 ? (
-            <div className="absolute inset-0 flex items-center justify-center">
-              <Loader2 className="h-8 w-8 animate-spin text-text-tertiary" />
-            </div>
-          ) : loadError ? (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4">
-              <AlertCircle className="h-10 w-10 text-color-text-danger" />
-              <p className="font-sans text-sm text-text-secondary max-w-md text-center">{loadError}</p>
-              <button
-                onClick={() => loadWeek(weekStart)}
-                className="inline-flex items-center justify-center rounded-lg bg-accent text-white px-4 py-2 text-sm font-medium transition-colors duration-200 cursor-pointer"
-              >
-                Retry
-              </button>
-            </div>
-          ) : (
-            <>
-              <div ref={gridRef} className="week-grid h-full grid" data-density={weekDensity.mode} style={{ gridTemplateColumns: 'var(--time-column-width) repeat(7, 1fr)', touchAction: 'manipulation' }}>
-                <TimeGrid />
-                {days.map((day) => (
-                  <DayColumn
-                    key={day.getTime()}
-                    date={day}
-                    events={eventsByDay.get(day.getTime()) ?? EMPTY}
-                    selectedEventId={selectedEventId}
-                    highlightedEventId={highlightedEventId}
-                    highlightedDayMs={highlightedDayMs}
-                    densityMode={weekDensity.mode}
-                    weekDays={days}
-                    gridRef={gridRef}
-                    onSlotClick={handleSlotClick}
-                    onEventClick={handleEventClick}
-                    onColorChange={handleColorChange}
-                    onEdit={handleContextEdit}
-                    onDuplicate={handleDuplicate}
-                    onDelete={handleContextDelete}
-                    onDragMove={handleDragMove}
-                    onDragToEdge={handleDragToEdge}
-                    onDragStart={handleDragStart}
-                    onDragStateChange={handleDragStateChange}
-                    onResize={handleResize}
-                  />
-                ))}
-                {activeDragState.ghostStyle && (
-                  <div
-                    className="absolute pointer-events-none z-40 rounded-md opacity-80"
-                    style={{
-                      left: activeDragState.ghostStyle.left,
-                      top: activeDragState.ghostStyle.top,
-                      width: activeDragState.ghostStyle.width,
-                      height: activeDragState.ghostStyle.height,
-                      backgroundColor: 'var(--accent)',
-                    }}
-                  />
-                )}
-              </div>
-              {events.length === 0 && (
-                <div className="week-empty-invitation absolute left-[calc(var(--time-column-width)+2rem)] top-[38%] pointer-events-none">
-                  <WeekEmptyState />
-                </div>
+        {viewMode === 'month' ? (
+          <MonthView onNavigateToWeek={handleNavigateToWeek} monthDate={selectedDay} />
+        ) : (
+          <div ref={scrollContainerRef} className="relative flex-1 flex flex-col min-h-0 overflow-hidden" aria-busy={weekPending}>
+            <WeekSlide week={displayedWeekStart.getTime()} ready={hasWeek} pending={weekPending}>
+              {(active) => (
+                <>
+                  <WeekDateHeader days={days} highlightedDayMs={highlightedDayMs} />
+                  <div className="relative flex-1 min-h-0" data-density={weekDensity.mode}>
+                    <div ref={active ? gridRef : undefined} className="week-grid h-full grid" data-density={weekDensity.mode} style={{ gridTemplateColumns: 'var(--time-column-width) repeat(7, 1fr)', touchAction: 'manipulation' }}>
+                      <TimeGrid />
+                      {days.map((day) => (
+                        <DayColumn
+                          key={day.getTime()}
+                          date={day}
+                          events={eventsByDay.get(day.getTime()) ?? EMPTY}
+                          selectedEventId={selectedEventId}
+                          highlightedEventId={highlightedEventId}
+                          highlightedDayMs={highlightedDayMs}
+                          densityMode={weekDensity.mode}
+                          weekDays={days}
+                          gridRef={gridRef}
+                          onSlotClick={handleSlotClick}
+                          onEventClick={handleEventClick}
+                          onColorChange={handleColorChange}
+                          onEdit={handleContextEdit}
+                          onDuplicate={handleDuplicate}
+                          onDelete={handleContextDelete}
+                          onDragMove={handleDragMove}
+                          onDragToEdge={handleDragToEdge}
+                          onDragStart={handleDragStart}
+                          onDragStateChange={handleDragStateChange}
+                          onResize={handleResize}
+                          onNoteEdit={handleNoteEdit}
+                        />
+                      ))}
+                      {activeDragState.ghostStyle && (
+                        <div
+                          className="absolute pointer-events-none z-40 rounded-md opacity-80"
+                          style={{
+                            left: activeDragState.ghostStyle.left,
+                            top: activeDragState.ghostStyle.top,
+                            width: activeDragState.ghostStyle.width,
+                            height: activeDragState.ghostStyle.height,
+                            backgroundColor: 'var(--accent)',
+                          }}
+                        />
+                      )}
+                    </div>
+                    {hasWeek && events.length === 0 && (
+                      <div className="week-empty-invitation absolute left-[calc(var(--time-column-width)+2rem)] top-[38%] pointer-events-none">
+                        <WeekEmptyState />
+                      </div>
+                    )}
+                  </div>
+                </>
               )}
-            </>
-          )}
-        </div>
+            </WeekSlide>
+            {(isLoading || weekPending) && !loadError && (
+              <div className="absolute right-3 top-2 pointer-events-none" role="status" aria-label="加载周日历">
+                <Loader2 className="h-4 w-4 animate-spin text-text-tertiary motion-reduce:animate-none" />
+              </div>
+            )}
+            {loadError && (
+              <div role="alert" className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-4 bg-surface-raised p-4">
+                <AlertCircle className="h-5 w-5 text-color-text-danger" />
+                <p className="font-sans text-sm text-text-secondary">{loadError}</p>
+                <button
+                  onClick={() => fireAndForget(loadWeek(weekStart), 'retry load week')}
+                  className="rounded-lg bg-accent-solid text-accent-contrast px-4 py-2 text-sm font-medium cursor-pointer"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+          </div>
         )}
-      </div>
     </div>
       </div>
 
@@ -445,6 +487,16 @@ export function WeekView() {
           }}
           onDelete={handleDetailDelete}
           onClose={closeCard}
+        />
+      )}
+
+      {noteEditor && (
+        <EventNotePopover
+          key={noteEditor.event.id}
+          event={noteEditor.event}
+          anchorEl={noteEditor.anchorEl}
+          onSave={handleNoteSave}
+          onClose={handleNoteClose}
         />
       )}
 

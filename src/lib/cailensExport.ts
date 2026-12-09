@@ -451,10 +451,13 @@ export async function compressData(input: string): Promise<Uint8Array> {
   const encoder = new TextEncoder()
   const bytes = encoder.encode(input)
   const cs = new CompressionStream('gzip')
-  const writer = cs.writable.getWriter()
-  writer.write(bytes as unknown as BufferSource)
-  writer.close()
-  const reader = cs.readable.getReader()
+  const inputStream = new ReadableStream<Uint8Array<ArrayBuffer>>({
+    start(controller) {
+      controller.enqueue(bytes)
+      controller.close()
+    },
+  })
+  const reader = inputStream.pipeThrough(cs).getReader()
   const chunks: Uint8Array[] = []
   while (true) {
     const { done, value } = await reader.read()
@@ -473,10 +476,13 @@ export async function compressData(input: string): Promise<Uint8Array> {
 
 export async function decompressData(compressed: Uint8Array): Promise<string> {
   const cs = new DecompressionStream('gzip')
-  const writer = cs.writable.getWriter()
-  writer.write(compressed as unknown as BufferSource)
-  writer.close()
-  const reader = cs.readable.getReader()
+  const inputStream = new ReadableStream<Uint8Array<ArrayBuffer>>({
+    start(controller) {
+      controller.enqueue(new Uint8Array(compressed))
+      controller.close()
+    },
+  })
+  const reader = inputStream.pipeThrough(cs).getReader()
   const chunks: Uint8Array[] = []
   while (true) {
     const { done, value } = await reader.read()

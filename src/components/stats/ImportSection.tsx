@@ -72,13 +72,18 @@ export function ImportSection({ language, embedded = false }: ImportSectionProps
     if (csvInputRef.current) csvInputRef.current.value = ''
   }
 
-  function handleCailensFile(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleCailensFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) return
-    file.text().then((text) => {
+    try {
+      const text = await file.text()
       setCailensFile({ name: file.name, text })
-    })
-    if (cailensInputRef.current) cailensInputRef.current.value = ''
+    } catch (err) {
+      setStatus('error')
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      if (cailensInputRef.current) cailensInputRef.current.value = ''
+    }
   }
 
   function reloadAfterImport() {
@@ -146,7 +151,7 @@ export function ImportSection({ language, embedded = false }: ImportSectionProps
         <button
           onClick={() => jsonInputRef.current?.click()}
           disabled={status === 'importing'}
-          className="inline-flex items-center gap-1.5 bg-surface-base border border-border-default px-[18px] py-2 text-xs font-sans font-medium text-text-secondary cursor-pointer rounded-sm transition-colors duration-200 hover:bg-surface-sunken hover:border-border-default hover:text-text-primary disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 bg-surface-base border border-border-default px-[18px] py-2 text-xs font-sans font-medium text-text-secondary cursor-pointer rounded-sm transition-colors duration-200 hover:bg-surface-hover hover:border-border-default hover:text-text-primary disabled:opacity-50"
         >
           {status === 'importing' ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileJson size={12} strokeWidth={1.75} />}
           {tr('import.json')}
@@ -157,7 +162,7 @@ export function ImportSection({ language, embedded = false }: ImportSectionProps
         <button
           onClick={() => csvInputRef.current?.click()}
           disabled={status === 'importing'}
-          className="inline-flex items-center gap-1.5 bg-surface-base border border-border-default px-[18px] py-2 text-xs font-sans font-medium text-text-secondary cursor-pointer rounded-sm transition-colors duration-200 hover:bg-surface-sunken hover:border-border-default hover:text-text-primary disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 bg-surface-base border border-border-default px-[18px] py-2 text-xs font-sans font-medium text-text-secondary cursor-pointer rounded-sm transition-colors duration-200 hover:bg-surface-hover hover:border-border-default hover:text-text-primary disabled:opacity-50"
         >
           {status === 'importing' ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileSpreadsheet size={12} strokeWidth={1.75} />}
           {tr('import.csv')}
@@ -170,7 +175,7 @@ export function ImportSection({ language, embedded = false }: ImportSectionProps
             <button
               onClick={() => cailensInputRef.current?.click()}
               disabled={status === 'importing'}
-              className="inline-flex items-center gap-1.5 bg-surface-base border border-border-default px-[18px] py-2 text-xs font-sans font-medium text-text-secondary cursor-pointer rounded-sm transition-colors duration-200 hover:bg-surface-sunken hover:border-border-default hover:text-text-primary disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 bg-surface-base border border-border-default px-[18px] py-2 text-xs font-sans font-medium text-text-secondary cursor-pointer rounded-sm transition-colors duration-200 hover:bg-surface-hover hover:border-border-default hover:text-text-primary disabled:opacity-50"
             >
               <Lock size={12} strokeWidth={1.75} />
               {tr('import.cailens')}
@@ -190,7 +195,7 @@ export function ImportSection({ language, embedded = false }: ImportSectionProps
             <button
               onClick={() => handleCailensRestore('merge')}
               disabled={!cailensPassphrase || status === 'importing'}
-              className="inline-flex items-center gap-1 bg-accent text-white px-3 py-1.5 text-xs font-medium rounded-sm transition-colors duration-200 hover:bg-accent-hover disabled:opacity-50 cursor-pointer border-none"
+              className="inline-flex items-center gap-1 bg-accent-solid text-accent-contrast px-3 py-1.5 text-xs font-medium rounded-sm transition-colors duration-200 hover:bg-accent-solid-hover disabled:opacity-50 cursor-pointer border-none"
             >
               {status === 'importing' ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
               合并同步
@@ -198,7 +203,7 @@ export function ImportSection({ language, embedded = false }: ImportSectionProps
             <button
               onClick={() => handleCailensRestore('restore')}
               disabled={!cailensPassphrase || status === 'importing'}
-              className="inline-flex items-center gap-1 bg-surface-base border border-border-default px-3 py-1.5 text-xs font-medium rounded-sm transition-colors duration-200 hover:bg-surface-sunken disabled:opacity-50 cursor-pointer text-text-secondary"
+              className="inline-flex items-center gap-1 bg-surface-base border border-border-default px-3 py-1.5 text-xs font-medium rounded-sm transition-colors duration-200 hover:bg-surface-hover disabled:opacity-50 cursor-pointer text-text-secondary"
             >
               恢复备份
             </button>
