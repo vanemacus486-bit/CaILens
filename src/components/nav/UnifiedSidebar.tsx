@@ -491,8 +491,7 @@ export function UnifiedSidebar() {
 
       </div>
 
-      {/* ── 底部固定：账户 ── */}
-      <div className="week-ledger-footer" style={{ display: 'flex', justifyContent: 'flex-end' }}>
+      <div className="week-ledger-footer" style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}>
         <AccountMenu variant="sidebar" />
       </div>
 

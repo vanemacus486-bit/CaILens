@@ -33,7 +33,8 @@ fn report_skip(app: Option<&AppHandle>, path: &Path, reason: &str) {
 
 /// Iterative traversal: no stack overflow, no child symlinks/reparse points,
 /// and a visited set prevents duplicate canonical directories/cycles.
-fn walk(root: &Path, app: Option<&AppHandle>) -> Result<(Vec<PathBuf>, Vec<PathBuf>, usize), String> {
+pub(crate) fn walk(root: &Path, app: Option<&AppHandle>) -> Result<(Vec<PathBuf>, Vec<PathBuf>, usize), String> {
+    let protected = app.map(storage_root::protected_config).transpose()?.unwrap_or_default();
     let mut pending = vec![root.to_path_buf()];
     let mut dirs = Vec::new();
     let mut files = Vec::new();
@@ -51,21 +52,21 @@ fn walk(root: &Path, app: Option<&AppHandle>) -> Result<(Vec<PathBuf>, Vec<PathB
         if !seen.insert(canonical) { continue; }
         dirs.push(dir.clone());
         for entry in fs::read_dir(&dir).map_err(|e| format!("FS_SCAN: {e}"))? {
-            let path = entry.map_err(|e| e.to_string())?.path();
-            // Use symlink_metadata, never DirEntry::metadata or Path::is_dir
-            // before rejecting reparse points (including dangling links).
-            let m = fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
+            let entry = entry.map_err(|e| e.to_string())?;
+            let path = entry.path();
+            // DirEntry metadata does not follow symlinks. On Windows this uses
+            // the directory enumeration's attributes, including REPARSE_POINT.
+            let m = entry.metadata().map_err(|e| e.to_string())?;
             let reason = if security::is_link(&m) { Some("link or reparse point".to_string()) }
                 else if let Err(e) = security::lexical(Path::new(&security::public_path(&path))) { Some(e) }
-                else if let Some(app) = app { storage_root::protect_config(app, &path).err() }
-                else { None };
+                else { protected.check(&path).err() };
             if let Some(reason) = reason {
                 skipped += 1;
                 report_skip(app, &path, &reason);
                 continue;
             }
-            // Re-check ancestors immediately before descent/read.
-            security::plain(&path)?;
+            // Ancestors are checked at point of use: at the top of this loop
+            // for a directory, and by scoped() or read_batch() for a file.
             if m.is_dir() { pending.push(path); }
             else if m.is_file() && path.extension().map(|e| e == "json").unwrap_or(false) { files.push(path); }
         }
@@ -90,16 +91,105 @@ pub async fn read_dir_recursive(app: AppHandle, path: String) -> Result<Vec<File
     }).await
 }
 
+// Only accepts names from walk(), which already checked lexical components.
+// Recheck the entire ancestor chain at use time and constrain canonical names
+// to the requested subtree. Never reuse a per-scan check for a write.
+fn read_batch(root: &Path, files: &[PathBuf], protected: &storage_root::ProtectedConfig) -> Result<Vec<FileEntryWithContent>, String> {
+    use std::io::Read;
+    let read = |paths: &[PathBuf]| -> Result<Vec<_>, String> {
+        paths.iter().map(|path| {
+            security::plain(path)?;
+            let p = path.canonicalize().map_err(|e| format!("FS_PATH: {e}"))?;
+            if !p.starts_with(root) { return Err("FS_SCOPE: outside scanned directory".into()); }
+            protected.check(&p)?;
+            if p != *path { security::plain(&p)?; }
+            let mut file = fs::File::open(&p).map_err(|e| format!("FS_READ: {e}"))?;
+            let mut content = String::new();
+            file.read_to_string(&mut content).map_err(|e| format!("FS_READ: {e}"))?;
+            let modified = file.metadata().ok().and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0);
+            Ok(FileEntryWithContent { path: security::public_path(&p), modified, content })
+        }).collect()
+    };
+    if files.len() < 32 { return read(files); }
+    // Join chunks in input order, with bounded concurrency even for large archives.
+    std::thread::scope(|scope| {
+        let jobs: Vec<_> = files.chunks(files.len().div_ceil(4))
+            .map(|chunk| scope.spawn(move || read(chunk))).collect();
+        let mut rows = Vec::with_capacity(files.len());
+        for job in jobs {
+            rows.extend(job.join().map_err(|_| "FS_READ: worker failed")??);
+        }
+        Ok(rows)
+    })
+}
+
 #[tauri::command]
 pub async fn read_dir_with_content(app: AppHandle, path: String) -> Result<Vec<FileEntryWithContent>, String> {
     run_blocking(move || {
         let root = scoped(&app, &path)?;
         let (_, files, _) = walk(&root, Some(&app))?;
-        files.into_iter().map(|p| {
-            let p = scoped(&app, &security::public_path(&p))?;
-            let content = fs::read_to_string(&p).map_err(|e| format!("FS_READ: {e}"))?;
-            Ok(FileEntryWithContent { path: security::public_path(&p), modified: modified(&p), content })
-        }).collect()
+        let rows = read_batch(&root, &files, &storage_root::protected_config(&app)?)?;
+        if scoped(&app, &path)? != root { return Err("FS_SCOPE: directory changed during scan".into()); }
+        Ok(rows)
+    }).await
+}
+
+/// Paths only — no file contents. Lets the background history loader read
+/// event files in small batches (one month at a time) so the UI thread stays
+/// responsive while the archive fills in, instead of one huge directory scan.
+#[tauri::command]
+pub async fn list_dir_files(app: AppHandle, path: String) -> Result<Vec<FileEntry>, String> {
+    run_blocking(move || {
+        let root = scoped(&app, &path)?;
+        let (_, files, _) = walk(&root, Some(&app))?;
+        let entries = files.into_iter().map(|p| FileEntry {
+            path: security::public_path(&p),
+            modified: modified(&p),
+        }).collect();
+        if scoped(&app, &path)? != root { return Err("FS_SCOPE: directory changed during scan".into()); }
+        Ok(entries)
+    }).await
+}
+
+/// Read a specific list of files (paths come from `list_dir_files`).
+/// Used by the background history loader to pull the archive in small batches:
+/// between batches the webview yields, so clicks keep responding.
+#[tauri::command]
+pub async fn read_files(app: AppHandle, paths: Vec<String>) -> Result<Vec<FileEntryWithContent>, String> {
+    run_blocking(move || {
+        let root = storage_root::authorized_root(&app)?;
+        let protected = storage_root::protected_config(&app)?;
+        let mut files = Vec::with_capacity(paths.len());
+        for path in &paths {
+            let resolved = security::resolve(&root, Path::new(path))?;
+            protected.check(&resolved)?;
+            files.push(resolved);
+        }
+        read_batch(&root, &files, &protected)
+    }).await
+}
+
+/// Event file names are `YYYY-MM-DD-<uuid>.json` (dated by the event's start day).
+/// True when the date prefix falls in the half-open range [from, to).
+pub(crate) fn date_in_range(name: &str, from: &str, to: &str) -> bool {
+    let Some(date) = name.get(..10) else { return false };
+    let bytes = date.as_bytes();
+    bytes[4] == b'-' && bytes[7] == b'-' && date >= from && date < to
+}
+
+/// Read only event files whose name date prefix falls in [from, to).
+/// Startup uses this to load just the current week instead of whole month dirs.
+pub async fn read_event_files_in_range(app: AppHandle, path: String, from: String, to: String) -> Result<Vec<FileEntryWithContent>, String> {
+    run_blocking(move || {
+        let root = scoped(&app, &path)?;
+        let (_, files, _) = walk(&root, Some(&app))?;
+        let picked: Vec<PathBuf> = files.into_iter().filter(|p| {
+            p.file_name().and_then(|n| n.to_str()).map(|n| date_in_range(n, &from, &to)).unwrap_or(false)
+        }).collect();
+        let rows = read_batch(&root, &picked, &storage_root::protected_config(&app)?)?;
+        if scoped(&app, &path)? != root { return Err("FS_SCOPE: directory changed during scan".into()); }
+        Ok(rows)
     }).await
 }
 
@@ -219,6 +309,38 @@ mod tests {
         assert_eq!((dirs.len(), files.len(), skipped), (4, 1, 0));
         assert_eq!(fs::read_to_string(&files[0]).unwrap(), "{}");
         assert!(walk(&dir.path().join("missing"), None).unwrap().1.is_empty());
+    }
+    #[test]
+    fn date_range_accepts_dated_and_legacy_numbered_names_only() {
+        assert!(date_in_range("2026-12-18-0001.json", "2026-12-14", "2026-12-21"));
+        assert!(date_in_range("2026-12-14-legacy.json", "2026-12-14", "2026-12-21"));
+        assert!(!date_in_range("2026-12-21-0001.json", "2026-12-14", "2026-12-21"));
+        assert!(!date_in_range("2026-12-13-0001.json", "2026-12-14", "2026-12-21"));
+        // Old names without a YYYY-MM-DD prefix are only found by full completion.
+        assert!(!date_in_range("event.json", "2026-12-14", "2026-12-21"));
+        assert!(!date_in_range("2026-1-5-old.json", "2026-12-14", "2026-12-21"));
+    }
+    #[test]
+    fn batch_preserves_input_order_and_rejects_out_of_scope_files() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        let data = root.join("events");
+        fs::create_dir(&data).unwrap();
+        let protected = storage_root::ProtectedConfig::default();
+        let files: Vec<_> = (0..65).rev().map(|n| {
+            let file = data.join(format!("{n}.json"));
+            fs::write(&file, n.to_string()).unwrap();
+            file
+        }).collect();
+        let rows = read_batch(&data, &files, &protected).unwrap();
+        assert_eq!(rows.len(), files.len());
+        for (i, row) in rows.iter().enumerate() {
+            assert_eq!(row.content, (64 - i).to_string());
+            assert_eq!(row.path, security::public_path(&files[i]));
+        }
+        let outside = root.join("other.json");
+        fs::write(&outside, "{}").unwrap();
+        assert!(read_batch(&data, &[outside], &protected).is_err());
     }
     #[test]
     fn real_links_junctions_and_loops_are_rejected_and_skipped() {

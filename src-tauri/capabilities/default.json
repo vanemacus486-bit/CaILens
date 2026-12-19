@@ -23,6 +23,9 @@
     "opener:default",
     "process:allow-restart",
     "allow-read-dir-recursive",
+    "allow-list-dir-files",
+    "allow-read-files",
+    "allow-read-event-files-in-range",
     "allow-read-dir-with-content",
     "allow-read-text-file",
     "allow-write-text-file",
@@ -39,6 +42,10 @@
     "allow-set-hardware-acceleration",
     "allow-cli-status",
     "allow-cli-enable",
-    "allow-cli-disable"
+    "allow-cli-disable",
+    "allow-ai-get-key-status",
+    "allow-ai-set-key",
+    "allow-ai-list-models",
+    "allow-ai-complete"
   ]
 }

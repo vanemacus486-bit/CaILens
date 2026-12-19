@@ -9,6 +9,7 @@ import {
   Package,
   Palette,
   Search,
+  Sparkles,
   Tags,
   type LucideIcon,
 } from 'lucide-react'
@@ -38,6 +39,7 @@ const ICONS: Record<SettingsTabIcon, LucideIcon> = {
   history: History,
   palette: Palette,
   layout: LayoutGrid,
+  sparkles: Sparkles,
   folder: FolderOpen,
   tags: Tags,
   keyboard: Keyboard,
@@ -89,6 +91,7 @@ export function SettingsNav({
   const categories = useCategoryStore((s) => s.categories)
   const t = useT()
   const tl = (zh: string, en: string): string => (language === 'zh' ? zh : en)
+  const tabLabel = (tab: TabDef) => tab.key === 'ai' ? t('settings.tab.ai') : tl(tab.labelZh, tab.labelEn)
 
   const [query, setQuery] = useState('')
   const [resultIndex, setResultIndex] = useState(0)
@@ -261,7 +264,7 @@ export function SettingsNav({
             resultGroups.map((group) => (
               <div key={group.tab.key} className="flex flex-col gap-0.5">
                 <span className="px-2.5 pb-1 pt-1 font-sans text-2xs font-medium uppercase tracking-wider text-text-quaternary">
-                  {tl(group.tab.labelZh, group.tab.labelEn)}
+                  {tabLabel(group.tab)}
                 </span>
                 {group.items.map(({ item, index }) => {
                   const active = index === resultIndex
@@ -284,7 +287,7 @@ export function SettingsNav({
                         {tl(item.labelZh, item.labelEn)}
                       </span>
                       <span className="shrink-0 font-sans text-2xs text-text-quaternary">
-                        {tl(group.tab.labelZh, group.tab.labelEn)}
+                        {tabLabel(group.tab)}
                       </span>
                     </button>
                   )
@@ -310,7 +313,7 @@ export function SettingsNav({
                       type="button"
                       role="tab"
                       aria-selected={active}
-                      title={tl(tab.descZh, tab.descEn)}
+                      title={tab.key === 'ai' ? t('settings.tab.ai.desc') : tl(tab.descZh, tab.descEn)}
                       onClick={() => select(tab)}
                       className={cn(
                         'flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-none px-2.5 py-1.5 text-left transition-colors duration-150',
@@ -328,7 +331,7 @@ export function SettingsNav({
                         )}
                       />
                       <span className="truncate font-sans text-sm">
-                        {tl(tab.labelZh, tab.labelEn)}
+                        {tabLabel(tab)}
                       </span>
                     </button>
                   )

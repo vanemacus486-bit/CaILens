@@ -42,6 +42,19 @@ describe('computeDayStats', () => {
     expect(stone.minutes).toBe(60)
   })
 
+  it('shares the part of an overnight event inside the day', () => {
+    const hour = 3_600_000
+    const events: CalendarEvent[] = [
+      { id: '1', title: 'Overnight', startTime: DAY_START - hour, endTime: DAY_START + hour,
+        color: 'accent', categoryId: 'accent', createdAt: 1, updatedAt: 1 },
+      { id: '2', title: 'Early', startTime: DAY_START, endTime: DAY_START + 2 * hour,
+        color: 'sage', categoryId: 'sage', createdAt: 1, updatedAt: 1 },
+    ]
+    const result = computeDayStats(events, MOCK_CATEGORIES, DAY_RANGE)
+    expect(result.totalMinutes).toBe(120)
+    expect(result.byCategory.map(({ minutes }) => minutes)).toEqual([30, 90, 0])
+  })
+
   it('clips events to day boundary', () => {
     const events: CalendarEvent[] = [
       {

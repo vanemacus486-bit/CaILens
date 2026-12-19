@@ -7,15 +7,16 @@ import { reviewHeatmapPlugin } from './review-heatmap'
 import { reviewSleepPlugin } from './review-sleep'
 import { reviewDietPlugin } from './review-diet'
 import { reviewHygienePlugin } from './review-hygiene'
+import { reviewDurationPlugin } from './review-duration'
 
 /**
  * 内置插件清单。
  *
  * 主体的三个主域：日历（`/week`）由主体独占，规划（`/action`）与复盘（`/stats`）
- * 已迁为插件。复盘域再进一步拆成「外壳 + 五个子视图插件」：
+ * 已迁为插件。复盘域再进一步拆成「外壳 + 子视图插件」：
  *
  *   review（域外壳 / layout / 宿主页）
- *     └─ review-trend / -heatmap / -sleep / -diet / -hygiene
+ *     └─ review-trend / -heatmap / -sleep / -diet / -hygiene / -duration
  *        每个通过 `domainViews` 往复盘域里加一格，可单独关掉。
  *
  * 关掉 `review` 等于整个复盘域消失；只关某个子视图插件，其余格子照旧。
@@ -35,6 +36,7 @@ export const BUILTIN_PLUGINS: PluginDefinition[] = [
   reviewSleepPlugin,
   reviewDietPlugin,
   reviewHygienePlugin,
+  reviewDurationPlugin,
 ]
 
 /** 在 App 启动时调用一次。 */

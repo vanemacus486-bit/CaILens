@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { computeBucket } from '../useStatsAggregation'
+import { renderHook } from '@testing-library/react'
+import { computeBucket, useStatsAggregation, useTitleStatsAggregation } from '../useStatsAggregation'
+import { useEventStore } from '@/stores/eventStore'
 import type { CalendarEvent } from '@/domain/event'
 import type { CategoryId } from '@/domain/category'
 
@@ -115,6 +117,28 @@ describe('computeBucket', () => {
     expect(bucket.byHourSlot[1][10]).toBe(0)
   })
 
+  it('shares time across midnight and keeps all-day events in the denominator', () => {
+    const monday = (hour: number, minute = 0) => new Date(2026, 3, 27, hour, minute).getTime()
+    const events = [
+      makeEvent({ title: 'All day', categoryId: 'sky', startTime: monday(0), endTime: monday(24) }),
+      makeEvent({ title: 'Read', startTime: monday(23, 30), endTime: monday(25, 30) }),
+      makeEvent({ title: 'Meeting', categoryId: 'sage', startTime: monday(23), endTime: monday(24, 30) }),
+    ]
+    const all = computeBucket(events, weekStart, weekEnd)
+    expect(all.total).toBeCloseTo(25.5)
+    expect(all.byHourSlot[0][23]).toBeCloseTo(1)
+    expect(all.byHourSlot[1][0]).toBeCloseTo(1)
+    expect(all.byHourSlot[1][1]).toBeCloseTo(0.5)
+
+    const filtered = computeBucket(events, weekStart, weekEnd, 'READ')
+    expect(filtered.byHourSlot[0][23]).toBeCloseTo(1 / 6)
+    expect(filtered.byHourSlot[1][0]).toBeCloseTo(0.75)
+    expect(filtered.byHourSlot[1][1]).toBeCloseTo(0.5)
+    expect(filtered.byCategory.accent).toBeCloseTo(all.byCategory.accent)
+    expect(filtered.byCategory.sky).toBe(0)
+    expect(filtered.total).toBeCloseTo(1 / 6 + 0.75 + 0.5)
+  })
+
   it('discards events entirely outside the bucket', () => {
     const events: CalendarEvent[] = [
       makeEvent({
@@ -128,5 +152,32 @@ describe('computeBucket', () => {
     const bucket = computeBucket(events, weekStart, weekEnd)
     expect(bucket.total).toBe(0)
     expect(bucket.byCategory.stone).toBe(0)
+  })
+})
+
+describe('trend aggregation from the event store', () => {
+  it('applies the same shares to daily history, weekly history and title history', () => {
+    const events = [
+      makeEvent({ title: 'Read', startTime: new Date(2026, 3, 26, 23).getTime(), endTime: new Date(2026, 3, 27, 2).getTime() }),
+      makeEvent({ title: 'Meeting', categoryId: 'sage', startTime: weekStart, endTime: new Date(2026, 3, 27, 1).getTime() }),
+    ]
+    const previousEvents = useEventStore.getState().rangeEvents
+    useEventStore.setState({ rangeEvents: events })
+    const anchorDate = new Date(weekStart)
+    const trend = renderHook(() => ({
+      daily: useStatsAggregation({ granularity: 'day', anchorDate, lookbackBuckets: 2 }),
+      weekly: useStatsAggregation({ granularity: 'week', anchorDate, lookbackBuckets: 2 }),
+      title: useTitleStatsAggregation({ granularity: 'day', anchorDate, lookbackBuckets: 2, titleFilter: 'read' }),
+    }))
+    try {
+      const { daily, weekly, title } = trend.result.current
+      expect(daily.history.map(({ byCategory }) => byCategory.accent)).toEqual([1, 1.5])
+      expect(weekly.history.map(({ byCategory }) => byCategory.accent)).toEqual([1, 1.5])
+      expect(title.history.map(({ total }) => total)).toEqual([1, 1.5])
+      expect(daily.current.byCategory.sage).toBe(0.5)
+    } finally {
+      trend.unmount()
+      useEventStore.setState({ rangeEvents: previousEvents })
+    }
   })
 })

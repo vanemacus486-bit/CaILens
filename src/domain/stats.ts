@@ -1,10 +1,11 @@
 import type { CalendarEvent } from './event'
 import type { Category, CategoryId } from './category'
 import type { DateRange } from './dateRange'
+import { allocateTime } from './timeShares'
 
 export interface CategoryStat {
   categoryId: CategoryId
-  minutes: number     // union-deduplicated minutes for this category in the week
+  minutes: number     // allocated minutes for this category in the week
   percentage: number  // share of totalMinutes, rounded to 1 decimal place (0–100)
 }
 
@@ -43,49 +44,25 @@ export function mergeIntervals(
   return result
 }
 
-function sumMerged(intervals: Array<[number, number]>): number {
-  return intervals.reduce((acc, [s, e]) => acc + (e - s), 0)
-}
-
-/**
- * Computes per-category time statistics for a week.
- *
- * Algorithm:
- * 1. Clip each event to [weekStart, weekEnd); discard events that become empty.
- * 2. Denominator = union length of ALL clipped intervals (interval merge).
- * 3. Per-category numerator = union length of that category's intervals only.
- *
- * weekStart is inclusive, weekEnd is exclusive (half-open interval).
- */
+/** Divide occupied time among events before grouping by category. */
 export function computeWeekStats(
   events: readonly CalendarEvent[],
   categories: readonly Category[],
   range: DateRange,
 ): WeekStats {
-  // Step 1: clip to range boundary, drop empty intervals
-  const clipped: Array<{ categoryId: CategoryId; start: number; end: number }> = []
-  for (const event of events) {
-    const start = Math.max(event.startTime, range.start)
-    const end   = Math.min(event.endTime,   range.end)
-    if (end > start) {
-      clipped.push({ categoryId: event.categoryId, start, end })
-    }
-  }
+  const activeEvents = events.filter((event) => !event.deletedAt)
+  const shares = allocateTime(activeEvents, range.start, range.end)
+  const byCategoryMs = new Map<CategoryId, number>()
+  let totalMs = 0
+  activeEvents.forEach((event, index) => {
+    const share = shares[index]
+    totalMs += share
+    byCategoryMs.set(event.categoryId, (byCategoryMs.get(event.categoryId) ?? 0) + share)
+  })
 
-  // Step 2: denominator — union of all clipped intervals
-  const allIntervals: Array<[number, number]> = clipped.map((e) => [e.start, e.end])
-  const totalMs      = sumMerged(mergeIntervals(allIntervals))
   const totalMinutes = totalMs / 60_000
-
-  // Step 3: per-category stats (same order as categories argument)
   const byCategory: CategoryStat[] = categories.map((cat) => {
-    const catIntervals: Array<[number, number]> = clipped
-      .filter((e) => e.categoryId === cat.id)
-      .map((e) => [e.start, e.end])
-
-    const catMs      = sumMerged(mergeIntervals(catIntervals))
-    const catMinutes = catMs / 60_000
-
+    const catMinutes = (byCategoryMs.get(cat.id) ?? 0) / 60_000
     // Guard against 0/0 → NaN
     const percentage = totalMinutes === 0
       ? 0
@@ -104,7 +81,7 @@ export interface DayStats {
 
 /**
  * Computes per-category time statistics for a single day.
- * Same algorithm as computeWeekStats but for a 24-hour day boundary.
+ * Uses the supplied half-open day boundaries.
  *
  * dayStart is inclusive, dayEnd is exclusive (half-open interval).
  */

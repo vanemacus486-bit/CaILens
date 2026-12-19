@@ -112,6 +112,8 @@ export interface PluginDomainView {
   icon: string
   /** 排序权重，越小越靠前 */
   order: number
+  /** 视图内自带时间范围控件时，隐藏宿主顶栏日期箭头。 */
+  managesPeriod?: boolean
   /** 子视图正文，懒加载 */
   component: () => Promise<{ default: React.ComponentType }>
 }

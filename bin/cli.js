@@ -1,3 +1,4 @@
+import { allocateTime } from './time-shares.js'
 import { loadSource } from './cli-source.js'
 import { mutateEvent, mutationCommands as eventMutationCommands } from './cli-write.js'
 import { mutateRecord, recordCommands, recordConfig, projectFields, listFields } from './cli-records.js'
@@ -42,7 +43,7 @@ export const commands = {
   todos: { description: 'List todos by sort order', options: { ...filters, ...page, ...deletedOption, list: 'Exact list ID', priority: 'high, medium, low, or none', starred: 'true or false', archived: 'exclude, include (default), or only', status: 'todo, in_progress, or done' } },
   read: { description: 'Read one active record or a page from any available table', options: { table: 'Required table name from tables', id: 'Exact record ID (optional)', ...page } },
   search: { description: 'Search literal text across active records; settings/profile excluded unless table is explicit', options: { query: 'Required search text', table: 'Optional exact table name', ...page } },
-  stats: { description: 'Sum clipped event minutes; overlapping events count separately', options: { ...range, ...filters, type: 'sleep, meal, or hygiene', group: 'category (default) or project' } },
+  stats: { description: 'Split concurrent time equally before filtering and grouping', options: { ...range, ...filters, type: 'sleep, meal, or hygiene', group: 'category (default) or project' } },
   context: { description: 'Get event summary, paged recent events, and paged open todos in one call', options: { ...range, ...filters, limit: page.limit, offset: page.offset } },
 }
 
@@ -260,16 +261,20 @@ function summarize(source, events, options, interval) {
   const names = new Map(active(source.tables[group === 'category' ? 'categories' : 'projects']).map((row) => [row.id, row.name]))
   const groups = new Map()
   let durationMs = 0
-  for (const event of events) {
+  const shares = allocateTime(events, interval.from, interval.to)
+  let eventCount = 0
+  for (const [index, event] of events.entries()) {
+    if (!matches(event, options)) continue
+    eventCount++
     const id = (group === 'category' ? event.categoryId : event.projectId) ?? null
-    const ms = Math.max(0, Math.min(event.endTime, interval.to) - Math.max(event.startTime, interval.from))
+    const ms = shares[index]
     durationMs += ms
     const entry = groups.get(id) ?? { id, name: names.get(id) ?? null, eventCount: 0, durationMs: 0 }
     entry.eventCount++
     entry.durationMs += ms
     groups.set(id, entry)
   }
-  return { group, eventCount: events.length, durationMs, minutes: durationMs / 60000, overlapPolicy: 'sum-each-event', groups: [...groups.values()].sort((a, b) => b.durationMs - a.durationMs || String(a.id).localeCompare(String(b.id))).map((entry) => ({ ...entry, minutes: entry.durationMs / 60000 })) }
+  return { group, eventCount, durationMs, minutes: durationMs / 60000, overlapPolicy: 'split-equally', groups: [...groups.values()].sort((a, b) => b.durationMs - a.durationMs || String(a.id).localeCompare(String(b.id))).map((entry) => ({ ...entry, minutes: entry.durationMs / 60000 })) }
 }
 
 export async function execute(parsed, { version, load = loadSource } = {}) {
@@ -301,11 +306,11 @@ export async function execute(parsed, { version, load = loadSource } = {}) {
     const hits = names.flatMap((name) => getTable(source, name).filter((row) => matches(row, options)).sort(byId).map((row) => ({ table: name, ...row })))
     data = paginate(hits, options)
   } else if (['events', 'stats', 'context'].includes(command)) {
-    const events = selectEvents(source, options, interval)
+    const events = selectEvents(source, command === 'events' ? options : { deleted: options.deleted }, interval)
     const period = { from: Number.isFinite(interval.from) ? interval.from : null, to: Number.isFinite(interval.to) ? interval.to : null }
     if (command === 'events') data = { ...paginate(events, options), period }
     else if (command === 'stats') data = { ...summarize(source, events, options, interval), period }
-    else data = { summary: { ...summarize(source, events, options, interval), period }, events: paginate(events, options), openTodos: source.tables.todos ? paginate(active(source.tables.todos).filter((row) => row.status !== 'done' && !row.archivedAt && matches(row, options)).sort(byOrder), options) : null, categories: source.tables.categories ? active(source.tables.categories) : null }
+    else data = { summary: { ...summarize(source, events, options, interval), period }, events: paginate(events.filter(event => matches(event, options)), options), openTodos: source.tables.todos ? paginate(active(source.tables.todos).filter((row) => row.status !== 'done' && !row.archivedAt && matches(row, options)).sort(byOrder), options) : null, categories: source.tables.categories ? active(source.tables.categories) : null }
   } else {
     const table = command === 'todo-lists' ? 'todoLists' : command
     if (!source.tables[table]) throw new CliError('TABLE_NOT_FOUND', `Table unavailable: ${table}`)

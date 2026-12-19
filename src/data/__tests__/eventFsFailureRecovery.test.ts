@@ -27,12 +27,19 @@ vi.mock('../tauriFs', () => ({
 }))
 import { FileSystemAdapter } from '../adapters/FileSystemAdapter'
 import { EventRepository } from '../eventRepository'
+import type { RecallEventInput } from '../eventRepository'
 
 const input: CreateEventInput = {
   title: 'lesson', startTime: new Date(2027, 0, 4, 10).getTime(),
   endTime: new Date(2027, 0, 4, 11).getTime(), color: 'sky', categoryId: 'sky',
 }
 const rule: WeeklyRepeatRule = { frequency: 'weekly', intervalWeeks: 1, weekdays: [1, 3], weekCount: 3 }
+const recallDay = new Date(2027, 0, 4).getTime()
+const recallDayEnd = new Date(2027, 0, 5).getTime()
+const recallInputs: RecallEventInput[] = [
+  { ...input, title: '起床', startTime: recallDay, endTime: recallDay, dayRecall: { kind: 'wake', estimated: false } },
+  { ...input, dayRecall: { kind: 'activity', estimated: true } },
+]
 let sequence: number
 let now: number
 const clock = { now: () => now }
@@ -58,6 +65,50 @@ beforeEach(() => {
   fs.write.mockReset().mockImplementation(async (path, content) => { fs.disk.set(path, content) })
   fs.remove.mockReset().mockImplementation(async (path) => { fs.disk.delete(path) })
   fs.scan.mockReset().mockImplementation(async () => Array.from(fs.disk, ([path, content]) => ({ path, content, modified: 0 })))
+})
+
+describe('FS day recall batch recovery', () => {
+  it('removes every attempted creation after a later file write persists and rejects', async () => {
+    const { repo } = await cold()
+    const legacy = await repo.create({ ...input, title: '原记录', startTime: input.endTime, endTime: input.endTime + 60_000 })
+    let writes = 0
+    fs.write.mockImplementation(async (path, content) => {
+      fs.disk.set(path, content)
+      if (++writes === 2) throw new Error('recall write rejected after persistence')
+    })
+    await expect(repo.createRecallBatch(recallDay, recallDayEnd, recallInputs)).rejects.toThrow('was rolled back')
+    expect(await repo.getAll()).toEqual([legacy])
+    expect(await (await cold()).repo.getAll()).toEqual([legacy])
+    expect(fs.disk.size).toBe(1)
+  })
+
+  it('restores earlier soft deletions after undo fails, then permits a complete retry', async () => {
+    const { repo } = await cold()
+    const created = await repo.createRecallBatch(recallDay, recallDayEnd, recallInputs)
+    let writes = 0
+    fs.write.mockImplementation(async (path, content) => {
+      fs.disk.set(path, content)
+      if (++writes === 2) throw new Error('undo write rejected after persistence')
+    })
+    await expect(repo.undoRecallBatch(created)).rejects.toThrow('was rolled back')
+    const reloaded = await cold()
+    expect(await reloaded.repo.getRecallEvents(recallDay, recallDayEnd)).toEqual(created)
+    await reloaded.repo.undoRecallBatch(created)
+    expect(await (await cold()).repo.getAll()).toEqual([])
+    expect(fs.disk.size).toBe(2)
+  })
+
+  it('loads the desktop history before checking for conflicts, propagating scan errors', async () => {
+    const { repo } = await cold()
+    const existing = await repo.create(input)
+    const fresh = adapter()
+    const freshRepo = new EventRepository(fresh, clock, ids)
+    // The new adapter starts without an event index, as during staged app startup.
+    fs.scan.mockRejectedValueOnce(new Error('scan denied'))
+    await expect(freshRepo.getRecallEvents(recallDay, recallDayEnd)).rejects.toThrow('scan denied')
+    await expect(freshRepo.createRecallBatch(recallDay, recallDayEnd, recallInputs)).rejects.toThrow('重复或重叠')
+    expect(await freshRepo.getRecallEvents(recallDay, recallDayEnd)).toEqual([existing])
+  })
 })
 
 describe('FS event failure recovery at the filesystem boundary', () => {

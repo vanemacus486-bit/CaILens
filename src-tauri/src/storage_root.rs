@@ -62,6 +62,25 @@ pub fn authorized_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 /// Protect fixed native settings even when an ancestor is selected as data root.
 /// Other user data in app-data/config directories remains available.
 pub fn protect_config(app: &tauri::AppHandle, path: &Path) -> Result<(), String> {
+    protected_config(app)?.check(path)
+}
+
+/// Resolve fixed configuration names once per scan, never across commands.
+#[derive(Default)]
+pub struct ProtectedConfig(Vec<String>);
+
+impl ProtectedConfig {
+    pub fn check(&self, path: &Path) -> Result<(), String> {
+        let candidate = security_key(path);
+        if self.0.iter().any(|file| candidate == *file || candidate.strip_prefix(file.as_str()).is_some_and(|s| s.starts_with('/'))) {
+            return Err("FS_SCOPE: native application configuration is protected".into());
+        }
+        Ok(())
+    }
+}
+
+pub fn protected_config(app: &tauri::AppHandle) -> Result<ProtectedConfig, String> {
+    let mut keys = Vec::new();
     let protected = [
         app.path().app_data_dir().map_err(|e| e.to_string())?.join(CONFIG_FILE),
         app.path().app_config_dir().map_err(|e| e.to_string())?.join("desktop-settings.json"),
@@ -77,14 +96,10 @@ pub fn protect_config(app: &tauri::AppHandle, path: &Path) -> Result<(), String>
                 parent.canonicalize().map_err(|e| e.to_string())?.join(file.file_name().unwrap())
             };
             // Windows aliases/case must not bypass protected filenames.
-            let candidate = security_key(path);
-            let file = security_key(&file);
-            if candidate == file || candidate.starts_with(&(file + "/")) {
-                return Err("FS_SCOPE: native application configuration is protected".into());
-            }
+            keys.push(security_key(&file));
         }
     }
-    Ok(())
+    Ok(ProtectedConfig(keys))
 }
 
 fn security_key(path: &Path) -> String {
@@ -119,6 +134,16 @@ pub async fn select_storage_root(app: tauri::AppHandle) -> Result<Option<String>
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn batch_protects_config_and_descendants_but_not_similar_names() {
+        let file = Path::new("private/desktop-settings.json");
+        let protected = ProtectedConfig(vec![security_key(file)]);
+        assert!(protected.check(file).is_err());
+        assert!(protected.check(&file.join("nested")).is_err());
+        assert!(protected.check(Path::new("private/desktop-settings.json.bak")).is_ok());
+        #[cfg(windows)]
+        assert!(protected.check(Path::new("PRIVATE/DESKTOP-SETTINGS.JSON")).is_err());
+    }
     #[test]
     fn fixed_config_restores_arbitrary_root_and_revalidates_it() {
         let dir = tempfile::tempdir().unwrap();

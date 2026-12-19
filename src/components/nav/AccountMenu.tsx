@@ -1,6 +1,7 @@
-import { useCallback, useState } from 'react'
-import { Check, ChevronDown, ChevronRight, ChevronUp, Globe, Palette, Settings } from 'lucide-react'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Check, ChevronRight, Globe, Palette } from 'lucide-react'
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { SlidersIcon } from '@/components/ui/SlidersIcon'
 import { useProfileStore } from '@/stores/profileStore'
 import { useAppSettingsStore } from '@/stores/settingsStore'
 import { useUIStore } from '@/stores/uiStore'
@@ -11,6 +12,9 @@ import type { AppLanguage } from '@/i18n/types'
 import type { AppTheme } from '@/domain/settings'
 
 type AccountMenuFlyout = 'appearance' | 'language' | null
+
+/** 鼠标从设置按钮移到浮卡之间留出经过间隙的时间。 */
+const SIDEBAR_CARD_CLOSE_DELAY = 120
 
 interface AccountMenuProps {
   variant: 'bar' | 'sidebar'
@@ -44,6 +48,7 @@ function AvatarBlock({
 export function AccountMenu({ variant }: AccountMenuProps) {
   const [open, setOpen] = useState(false)
   const [activeFlyout, setActiveFlyout] = useState<AccountMenuFlyout>(null)
+  const closeTimerRef = useRef<number | null>(null)
 
   const profile = useProfileStore((s) => s.profile)
   const theme = useAppSettingsStore((s) => s.settings.theme ?? 'light')
@@ -61,18 +66,48 @@ export function AccountMenu({ variant }: AccountMenuProps) {
     { id: 'dark', label: t('settings.dark') },
   ]
 
+  const clearCloseTimer = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+  }, [])
+
+  useEffect(() => clearCloseTimer, [clearCloseTimer])
+
+  const closeSidebarCard = useCallback(() => {
+    clearCloseTimer()
+    setOpen(false)
+    setActiveFlyout(null)
+  }, [clearCloseTimer])
+
+  const openSidebarCard = useCallback(() => {
+    clearCloseTimer()
+    setOpen(true)
+  }, [clearCloseTimer])
+
+  const scheduleCloseSidebarCard = useCallback(() => {
+    clearCloseTimer()
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null
+      setOpen(false)
+      setActiveFlyout(null)
+    }, SIDEBAR_CARD_CLOSE_DELAY)
+  }, [clearCloseTimer])
+
   const handleOpenChange = useCallback((nextOpen: boolean) => {
+    clearCloseTimer()
     setOpen(nextOpen)
     if (!nextOpen) setActiveFlyout(null)
-  }, [])
+  }, [clearCloseTimer])
 
   const handleOpenSettings = useCallback(() => {
     // 不指定页签：openSettings 会复位到第一个选项卡（关于）。
     // 曾经这里传 'interface'，于是「从账户菜单打开设置」永远停在界面页，
     // 用户报的「打开设置没从第一项开始」就是它。
     void openSettings()
-    setOpen(false)
-  }, [openSettings])
+    closeSidebarCard()
+  }, [openSettings, closeSidebarCard])
 
   const handleSwitchTheme = useCallback(
     (nextTheme: AppTheme) => {
@@ -90,23 +125,31 @@ export function AccountMenu({ variant }: AccountMenuProps) {
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
-      <PopoverTrigger asChild>
-        {variant === 'sidebar' ? (
-          <button
-            type="button"
-            className="w-full flex items-center gap-2.5 px-2 h-9 rounded-lg text-sm font-sans text-text-primary hover:bg-surface-base transition-colors duration-150 cursor-pointer border-none bg-transparent"
+      {variant === 'sidebar' ? (
+        <PopoverAnchor asChild>
+          <div
+            data-testid="sidebar-settings-trigger-zone"
+            className="flex w-fit"
+            onMouseEnter={openSidebarCard}
+            onMouseLeave={scheduleCloseSidebarCard}
           >
-            <AvatarBlock avatar={avatar} name={name} size={26} />
-            <span className="flex-1 truncate text-sm font-medium text-text-primary text-left">
-              {name || t('account.localProfile')}
-            </span>
-            {open ? (
-              <ChevronUp size={12} className="text-text-tertiary shrink-0" />
-            ) : (
-              <ChevronDown size={12} className="text-text-tertiary shrink-0" />
-            )}
-          </button>
-        ) : (
+            <button
+              type="button"
+              aria-label={t('nav.settings')}
+              aria-expanded={open}
+              onClick={handleOpenSettings}
+              className="flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-lg border-none bg-transparent px-2 text-sm font-sans text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
+              style={open ? { opacity: 0 } : undefined}
+            >
+              <SlidersIcon />
+              <span aria-hidden={open || undefined}>
+                {t('nav.settings')}
+              </span>
+            </button>
+          </div>
+        </PopoverAnchor>
+      ) : (
+        <PopoverTrigger asChild>
           <button
             type="button"
             className="w-8 h-8 flex items-center justify-center rounded-lg text-text-tertiary hover:text-text-primary hover:bg-surface-hover transition-colors duration-150 cursor-pointer border-none bg-transparent"
@@ -114,25 +157,31 @@ export function AccountMenu({ variant }: AccountMenuProps) {
           >
             <AvatarBlock avatar={avatar} name={name} size={28} />
           </button>
-        )}
-      </PopoverTrigger>
+        </PopoverTrigger>
+      )}
 
       <PopoverContent
         side={variant === 'sidebar' ? 'top' : 'bottom'}
         align={variant === 'sidebar' ? 'start' : 'end'}
         className="w-[248px] p-1.5 overflow-visible"
+        data-testid={variant === 'sidebar' ? 'sidebar-settings-card' : undefined}
+        onOpenAutoFocus={variant === 'sidebar' ? (event) => event.preventDefault() : undefined}
+        onMouseEnter={variant === 'sidebar' ? clearCloseTimer : undefined}
+        onMouseLeave={variant === 'sidebar' ? scheduleCloseSidebarCard : undefined}
       >
         <div className="relative">
-          <button
-            type="button"
-            onClick={handleOpenSettings}
-            onMouseEnter={() => setActiveFlyout(null)}
-            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-text-secondary hover:text-text-primary hover:bg-surface-hover transition-colors duration-150 cursor-pointer border-none bg-transparent"
-          >
-            <Settings size={16} strokeWidth={1.75} className="text-text-tertiary shrink-0" />
-            <span>{t('nav.settings')}</span>
-            <span className="ml-auto text-xs text-text-tertiary">Ctrl ,</span>
-          </button>
+          {variant === 'bar' && (
+            <button
+              type="button"
+              onClick={handleOpenSettings}
+              onMouseEnter={() => setActiveFlyout(null)}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-text-secondary hover:text-text-primary hover:bg-surface-hover transition-colors duration-150 cursor-pointer border-none bg-transparent"
+            >
+              <SlidersIcon size={16} strokeWidth={1.75} className="text-text-tertiary shrink-0" />
+              <span>{t('nav.settings')}</span>
+              <span className="ml-auto text-xs text-text-tertiary">Ctrl ,</span>
+            </button>
+          )}
 
           <div
             className="relative"
@@ -150,7 +199,7 @@ export function AccountMenu({ variant }: AccountMenuProps) {
             </button>
 
             {activeFlyout === 'appearance' && (
-              <div className="absolute left-[calc(100%+8px)] top-0 z-[60] w-[168px] rounded-xl border border-border-subtle bg-surface-raised p-1.5 shadow-lg">
+              <div className="absolute left-[calc(100%+8px)] before:absolute before:inset-y-0 before:-left-2 before:w-2 top-0 z-[60] w-[168px] rounded-xl border border-border-subtle bg-surface-raised p-1.5 shadow-lg">
                 {themeOptions.map((option) => (
                   <button
                     key={option.id}
@@ -184,7 +233,7 @@ export function AccountMenu({ variant }: AccountMenuProps) {
             </button>
 
             {activeFlyout === 'language' && (
-              <div className="absolute bottom-0 left-[calc(100%+8px)] z-[60] w-[188px] rounded-xl border border-border-subtle bg-surface-raised p-1.5 shadow-lg">
+              <div className="absolute bottom-0 left-[calc(100%+8px)] before:absolute before:inset-y-0 before:-left-2 before:w-2 z-[60] w-[188px] rounded-xl border border-border-subtle bg-surface-raised p-1.5 shadow-lg">
                 {LANGUAGE_ORDER.map((lang) => (
                   <button
                     key={lang}

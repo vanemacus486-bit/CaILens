@@ -9,13 +9,13 @@ import {
   addMonths,
 } from 'date-fns'
 import { useEventStore } from '@/stores/eventStore'
-import { mergeIntervals } from '@/domain/stats'
+import { allocateTime } from '@/domain/timeShares'
 import type { CategoryId } from '@/domain/category'
 import type { CalendarEvent } from '@/domain/event'
 
 export type Granularity = 'day' | 'week' | 'month'
 
-const CATEGORY_IDS: CategoryId[] = ['accent', 'sage', 'sand', 'sky', 'rose', 'stone']
+const HOUR_MS = 3_600_000
 
 export interface Bucket {
   start: Date
@@ -39,65 +39,27 @@ function emptyByHourSlot(): number[][] {
   return Array.from({ length: 7 }, () => Array(24).fill(0))
 }
 
-function sumMerged(intervals: Array<[number, number]>): number {
-  return intervals.reduce((acc, [s, e]) => acc + (e - s), 0)
-}
-
-function clipEvent(
-  event: CalendarEvent,
-  rangeStart: number,
-  rangeEnd: number,
-): CalendarEvent | null {
-  const start = Math.max(event.startTime, rangeStart)
-  const end = Math.min(event.endTime, rangeEnd)
-  return end > start ? { ...event, startTime: start, endTime: end } : null
-}
-
-function computeByCategory(clipped: CalendarEvent[]): Record<CategoryId, number> {
-  const result = emptyByCategory()
-  if (clipped.length === 0) return result
-
-  for (const catId of new Set([...CATEGORY_IDS, ...clipped.map((e) => e.categoryId)])) {
-    const intervals: Array<[number, number]> = clipped
-      .filter((e) => e.categoryId === catId)
-      .map((e) => [e.startTime, e.endTime])
-    if (intervals.length === 0) continue
-    result[catId] = sumMerged(mergeIntervals(intervals)) / 3_600_000
-  }
-
-  return result
-}
-
-function computeByHourSlot(clipped: CalendarEvent[]): number[][] {
-  const grid = emptyByHourSlot()
-
-  for (const event of clipped) {
-    const startMs = event.startTime
-    const endMs = event.endTime
-    const startDate = new Date(startMs)
-
-    let cursor = new Date(
-      startDate.getFullYear(),
-      startDate.getMonth(),
-      startDate.getDate(),
-      startDate.getHours(),
-    )
-
-    while (cursor.getTime() < endMs) {
-      const nextHour = new Date(cursor.getTime() + 3_600_000)
-      const overlapStart = Math.max(startMs, cursor.getTime())
-      const overlapEnd = Math.min(endMs, nextHour.getTime())
-      const overlapHours = Math.max(0, overlapEnd - overlapStart) / 3_600_000
-
-      const dayOfWeek = (cursor.getDay() + 6) % 7
-      const hour = cursor.getHours()
-
-      grid[dayOfWeek][hour] += overlapHours
-      cursor = nextHour
+function splitByHour(events: readonly CalendarEvent[], rangeStart: number, rangeEnd: number) {
+  const slices: { event: CalendarEvent; startTime: number; endTime: number; weekday: number; hour: number }[] = []
+  for (const event of events) {
+    if (event.deletedAt) continue
+    const end = Math.min(event.endTime, rangeEnd)
+    let start = Math.max(event.startTime, rangeStart)
+    while (start < end) {
+      const date = new Date(start)
+      const elapsedInHour = date.getMinutes() * 60_000 + date.getSeconds() * 1000 + date.getMilliseconds()
+      const next = Math.min(end, start + HOUR_MS - elapsedInHour)
+      slices.push({
+        event,
+        startTime: start,
+        endTime: next,
+        weekday: (date.getDay() + 6) % 7,
+        hour: date.getHours(),
+      })
+      start = next
     }
   }
-
-  return grid
+  return slices
 }
 
 function getBucketRange(
@@ -126,20 +88,19 @@ export function computeBucket(
   rangeEnd: number,
   titleFilter?: string,
 ): Bucket {
-  const rawFiltered = titleFilter
-    ? events.filter((e) => e.title.toLowerCase() === titleFilter.toLowerCase())
-    : events
-
-  const clipped = rawFiltered
-    .map((e) => clipEvent(e, rangeStart, rangeEnd))
-    .filter((e): e is CalendarEvent => e !== null)
-
-  const byCategory = computeByCategory(clipped)
-  const byHourSlot = computeByHourSlot(clipped)
-
-  const allIntervals: Array<[number, number]> = clipped.map((e) => [e.startTime, e.endTime])
-  const totalMs = sumMerged(mergeIntervals(allIntervals))
-  const total = totalMs / 3_600_000
+  const slices = splitByHour(events, rangeStart, rangeEnd)
+  const shares = allocateTime(slices)
+  const title = titleFilter?.toLowerCase()
+  const byCategory = emptyByCategory()
+  const byHourSlot = emptyByHourSlot()
+  let total = 0
+  slices.forEach(({ event, weekday, hour }, index) => {
+    if (title && event.title.toLowerCase() !== title) return
+    const hours = shares[index] / HOUR_MS
+    byCategory[event.categoryId] = (Object.hasOwn(byCategory, event.categoryId) ? byCategory[event.categoryId] : 0) + hours
+    byHourSlot[weekday][hour] += hours
+    total += hours
+  })
 
   return {
     start: new Date(rangeStart),

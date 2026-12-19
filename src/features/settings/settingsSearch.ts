@@ -50,6 +50,17 @@ const STATIC_ITEMS: readonly StaticItem[] = [
   { tab: 'interface', anchor: 'interface-default-view', labelZh: '启动视图', labelEn: 'Startup view', keywords: ['默认视图', '周视图', '月视图', 'default view', 'week', 'month'] },
   { tab: 'interface', anchor: 'interface-language', labelZh: '界面语言', labelEn: 'Interface language', keywords: ['语言', '中文', 'language'] },
 
+  // ── AI 功能 ──
+  { tab: 'ai', anchor: 'ai-provider', labelZh: '模型服务商', labelEn: 'AI provider', keywords: ['AI 功能', 'AI features', 'DeepSeek', 'OpenAI', '硅基流动', 'SiliconFlow', 'OpenRouter', '自定义', 'provider'] },
+  { tab: 'ai', anchor: 'ai-base-url', labelZh: '高级连接设置', labelEn: 'Advanced connection settings', keywords: ['Base URL', '端点', 'endpoint'] },
+  { tab: 'ai', anchor: 'ai-key', labelZh: 'API Key', labelEn: 'API Key', keywords: ['密钥', '凭据', 'credential'] },
+  { tab: 'ai', anchor: 'ai-model', labelZh: '模型', labelEn: 'Model', keywords: ['拉取模型', 'fetch models', 'model'] },
+  { tab: 'ai', anchor: 'ai-test', labelZh: '测试连接', labelEn: 'Test connection', keywords: ['连接测试', 'test connection'] },
+  { tab: 'ai', anchor: 'ai-auto-summary', labelZh: '自动整理', labelEn: 'Automatic review', keywords: ['今日整理', '每日整理', 'daily review', 'schedule'] },
+  { tab: 'ai', anchor: 'ai-summary-time', labelZh: '整理时间', labelEn: 'Review time', keywords: ['按时', '定时', 'schedule'] },
+  { tab: 'ai', anchor: 'ai-preferences', labelZh: '参考编辑偏好', labelEn: 'Use editing preferences', keywords: ['偏好', 'preferences'] },
+  { tab: 'ai', anchor: 'ai-summary-preferences', labelZh: '整理偏好', labelEn: 'Review preferences', keywords: ['备注', '具体时间', '额外表达要求', '清除已学习偏好', 'event notes', 'specific times', 'writing instructions', 'learned preferences'] },
+
   // ── 文件 ──
   { tab: 'file', anchor: 'file-storage', labelZh: '存储位置', labelEn: 'Storage location', keywords: ['存储', '文件夹', '路径', '重新扫描', 'storage', 'folder'] },
   { tab: 'file', anchor: 'file-import-ics', labelZh: 'ICS 日历导入', labelEn: 'Import ICS calendar', keywords: ['导入', '日历', 'ics', 'import'] },

@@ -5,6 +5,7 @@ import { Moon, StickyNote, Utensils } from 'lucide-react'
 import type { PositionedEvent } from '@/domain/layout'
 import type { CalendarEvent, EventColor } from '@/domain/event'
 import { useCategoryStore } from '@/stores/categoryStore'
+import { eventColorTokens } from '@/lib/eventColors'
 import { MAX_OVERLAP_COLUMNS } from '@/features/week-view/constants'
 import { useEventDrag, type DragState } from '@/features/week-view/hooks/useEventDrag'
 import { useDragToResize } from '@/features/week-view/hooks/useDragToResize'
@@ -26,12 +27,6 @@ export function colSpan(columnIndex: number, totalColumns: number) {
 /** Minimum readable height for any event block (px). Short blocks overflow
  *  into adjacent grid rows — accepted "slight overlap". */
 const MIN_BLOCK_PX = 22
-
-// ── Category color mapping (EventColor → tokens) ───────────
-
-const LEGACY_CATEGORY_TOKENS: Record<string, string> = {
-  accent: 'major', sage: 'minor', sand: 'chore', sky: 'growth', rose: 'leisure', stone: 'sleep',
-}
 
 // ── EventBlock Props ──────────────────────────────────────
 
@@ -142,9 +137,7 @@ export const EventBlock = React.memo(function EventBlock({
     : ''
 
   const category = categories.find((c) => c.id === event.color)
-  const legacyToken = (!category || category.color === category.id) ? LEGACY_CATEGORY_TOKENS[event.color] : undefined
-  const catFill = legacyToken ? `var(--cat-${legacyToken})` : `var(--event-${event.color}-fill)`
-  const catBg = legacyToken ? `var(--cat-${legacyToken}-bg)` : `var(--event-${event.color}-bg)`
+  const { fill: catFill, bg: catBg } = eventColorTokens(event.color, category)
 
   // Adaptive content visibility by measured block height
   const dense = densityMode === 'dense'

@@ -11,6 +11,7 @@ import { useSearchParams } from 'react-router-dom'
 import {
   TrendingUp,
   LayoutGrid,
+  ChartBar,
   Moon,
   Utensils,
   Droplets,
@@ -26,6 +27,7 @@ import { collectDomainViews } from './registry'
 const ICONS: Record<string, LucideIcon> = {
   TrendingUp,
   LayoutGrid,
+  ChartBar,
   Moon,
   Utensils,
   Droplets,

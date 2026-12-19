@@ -12,14 +12,16 @@
  * 移动端用原有的 TopNavBar，本组件仅在桌面端渲染。
  */
 
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, Search, Menu } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Search, Menu, NotebookPen, Sparkles, Loader2 } from 'lucide-react'
+import { isTauri } from '@/data/tauriFs'
 import { addMonths, addYears, addDays } from 'date-fns'
 import { addWeeks, formatISODate, getWeekStart, parseISODate } from '@/domain/time'
 import { useAppSettingsStore } from '@/stores/settingsStore'
-import { findDomainPlugin } from '@/plugins/registry'
+import { collectDomainViews, findDomainPlugin } from '@/plugins/registry'
 import { useUIStore } from '@/stores/uiStore'
+import { useEventStore } from '@/stores/eventStore'
 import { useT } from '@/i18n/useT'
 import type { AppLanguage } from '@/i18n/types'
 import { LANGUAGE_LOCALE } from '@/i18n/types'
@@ -83,6 +85,11 @@ export function AppHeader() {
   const language = useAppSettingsStore((s) => s.settings.language)
   const sidebarExpanded = useUIStore((s) => s.sidebarExpanded)
   const isWeek = location.pathname.startsWith('/week')
+  const historyPercent = useEventStore((s) => {
+    const progress = s.historyProgress
+    if (!isWeek || s.loadError || !progress || progress.total <= 0) return null
+    return Math.min(100, Math.round((progress.loaded / progress.total) * 100))
+  })
   const overrides = useAppSettingsStore((s) => s.settings.enabledPlugins)
 
   // 域内导航语义由插件显式声明，主体只按语义分派，不认识具体是哪个插件：
@@ -94,6 +101,9 @@ export function AppHeader() {
   const isPluginDomain = pluginDomain !== undefined
   const stepKind = pluginDomain?.domain.headerStepKind ?? 'history'
   const isStats = stepKind === 'date-step'
+  const domainViews = isStats && pluginDomain ? collectDomainViews(pluginDomain.domain.id, overrides ?? {}) : []
+  const currentView = domainViews.find(view => view.id === searchParams.get('view')) ?? domainViews[0]
+  const showDateArrows = !currentView?.managesPeriod
   const isFilterCycle = stepKind === 'filter-cycle'
   // 箭头按钮在「不步进日期」的插件域里降为次要色：那两个箭头不是导航，而是域内筛选/历史
   // history 只对插件域成立：日历域由主体独占（不在 collectDomains 里），
@@ -106,6 +116,18 @@ export function AppHeader() {
   const isQuietArrows = isFilterCycle
 
   const t = useT()
+  const [newSummaryDate, setNewSummaryDate] = useState<string | null>(null)
+  const summaryLabel = language === 'zh' ? '今日整理' : 'Daily summary'
+  const desktop = isTauri()
+  useEffect(() => {
+    if (!desktop) return
+    let stopped = false
+    let stop: (() => void) | undefined
+    fireAndForget(import('@/services/ai/dailySummary').then(({ startDailySummaryScheduler }) => {
+      if (!stopped) stop = startDailySummaryScheduler({ onDraft: draft => setNewSummaryDate(draft.date) })
+    }), 'start daily summary scheduler')
+    return () => { stopped = true; stop?.() }
+  }, [desktop])
 
   const viewMode = (searchParams.get('view') as 'week' | 'month' | null) ?? 'week'
 
@@ -256,7 +278,7 @@ export function AppHeader() {
   if (!isWeek && !isPluginDomain) return null
 
   return (
-    <div className="nav-bar app-header flex items-center gap-1 px-3 h-[var(--header-h)] flex-shrink-0" data-tauri-drag-region>
+    <div className="nav-bar app-header flex items-center gap-1 px-3 h-[var(--header-h)] flex-shrink-0" data-tauri-drag-region="deep">
       {/* ── Left: ☰ | 🔍 | ‹ › | label ── */}
       {sidebarExpanded ? (
         <button
@@ -287,6 +309,7 @@ export function AppHeader() {
         </button>
 
       <div className="flex items-center gap-0.5 ml-1">
+        {showDateArrows && <>
         <button
           onClick={handlePrev}
           className={isQuietArrows ? ICON_BTN_QUIET : ICON_BTN}
@@ -301,6 +324,7 @@ export function AppHeader() {
         >
           <ChevronRight size={ICON_SIZE} strokeWidth={2} />
         </button>
+        </>}
         {yearMonthLabel && (
           <button
             onClick={handleBackToToday}
@@ -312,7 +336,50 @@ export function AppHeader() {
         )}
       </div>
 
-      <div className="flex-1" data-tauri-drag-region />
+      {isWeek && (
+        <button
+          className="inline-flex items-center gap-1.5 h-8 px-2 ml-1 rounded-sm text-xs text-text-secondary hover:bg-surface-hover hover:text-text-primary cursor-pointer shrink-0"
+          title={language === 'zh' ? '一句话补记' : 'Recall a day'}
+          aria-label={language === 'zh' ? '一句话补记' : 'Recall a day'}
+          onClick={() => {
+            const next = new URLSearchParams(searchParams)
+            next.set('recall', '1')
+            setSearchParams(next, { replace: true })
+          }}
+        >
+          <NotebookPen size={ICON_SIZE} strokeWidth={ICON_STROKE} />
+          <span className="hidden md:inline">{language === 'zh' ? '一句话补记' : 'Recall a day'}</span>
+        </button>
+      )}
+      {isWeek && desktop && (
+        <button
+          className="inline-flex items-center gap-1.5 h-8 px-2 rounded-sm text-xs text-text-secondary hover:bg-surface-hover hover:text-text-primary cursor-pointer shrink-0"
+          title={summaryLabel}
+          aria-label={summaryLabel}
+          onClick={() => {
+            const next = new URLSearchParams(searchParams)
+            next.delete('recall')
+            next.set('summary', newSummaryDate ?? formatISODate(new Date()))
+            setNewSummaryDate(null)
+            setSearchParams(next, { replace: true })
+          }}
+        >
+          <Sparkles size={ICON_SIZE} strokeWidth={ICON_STROKE} />
+          <span className="hidden md:inline">{summaryLabel}</span>
+          {newSummaryDate && <span className="size-1.5 rounded-full bg-text-primary" aria-label={language === 'zh' ? '有新整理' : 'New summary'} />}
+        </button>
+      )}
+      <div className="flex-1 self-stretch" data-tauri-drag-region />
+
+      {historyPercent !== null && (
+        <div
+          role="status"
+          className="pointer-events-none me-3 flex shrink-0 select-none items-center gap-1.5 whitespace-nowrap font-sans text-xs text-text-tertiary tabular-nums"
+        >
+          <Loader2 aria-hidden="true" className="size-3.5 animate-spin motion-reduce:animate-none" />
+          <span className="max-sm:sr-only">{t('week.historyLoading', historyPercent)}</span>
+        </div>
+      )}
 
       {/* ── Right（仅 /week 显示 W/M 切换）── */}
       <div className="flex items-center gap-2 flex-shrink-0">

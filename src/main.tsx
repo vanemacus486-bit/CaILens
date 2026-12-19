@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import { getAdapter } from '@/data/adapterFactory'
 import { initRepositories } from '@/data/getRepositories'
 import { useEventStore } from '@/stores/eventStore'
+import { getWeekStart } from '@/domain/time'
 import { installBuiltinPlugins } from '@/plugins'
 import type { FileSystemAdapter } from '@/data/adapters/FileSystemAdapter'
 import './index.css'
@@ -17,15 +18,6 @@ function showSplashError(message: string) {
   if (splash) splash.classList.add('splash-error')
   const labelEl = document.getElementById('splash-label')
   if (labelEl) labelEl.textContent = message
-}
-
-/** React 首屏就绪后淡出并移除启动画面(splash 独立于 #root,不会被 React 清空)。
- *  splash 内容有 300ms 延迟浮现:启动够快时用户全程只看到与应用同色的背景。 */
-function fadeOutSplash() {
-  const splash = document.getElementById('splash-screen')
-  if (!splash) return
-  splash.classList.add('splash-fade-out')
-  setTimeout(() => splash.remove(), 250)
 }
 
 /**
@@ -59,22 +51,46 @@ async function bootstrap() {
     await seedDemoData()
   }
 
-  // 先渲染 React，再淡出启动画面——首屏在淡出动画期间已就绪，体感更快。
+  // 桌面默认周视图直接使用已读入的内存索引。跳过空路由和空日历两次绘制。
+  // 月视图、设置窗口和指定日期的深链仍交给原来的路由处理。
+  if (adapter.storagePath && !window.location.hash && localStorage.getItem('cailens-default-view') !== 'month') {
+    window.history.replaceState(window.history.state, '', '#/week')
+    // 首屏只消费已读入的当周候选；后台补齐完成后 reloadVisible 会纠正。
+    await useEventStore.getState().loadWeek(getWeekStart(new Date(), 1), { allowPartial: true })
+  }
+
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App />
     </StrictMode>,
   )
 
-  fadeOutSplash()
-
-  // 桌面文件存储：首屏已加载最近事件，这里在后台补全全部历史事件，
-  // 完成后静默刷新当前视图；同时挂载文件变更监听。两者都不阻塞首屏。
-  if (adapter.storagePath) {
+  // 立即挂载文件监听。当周数据已读入内存 —— 其余历史在后台按月份分批补齐,
+  // 批间让出主线程,不挡点击;补完后再静默刷新当前视图为完整数据。
+  if (adapter.storagePath && !window.location.hash.startsWith('#/settings-window')) {
     const fsAdapter = adapter as FileSystemAdapter
-    fsAdapter
-      .loadRemainingEvents(() => { void useEventStore.getState().reloadVisible() })
-      .catch((err) => console.error('[LoadEvents]', err))
+    useEventStore.getState().setHistoryProgress({ loaded: 0, total: 0 })
+    // Register the shared load synchronously so mount effects cannot start a full scan.
+    const afterFirstFrame = new Promise<void>((resolve) => {
+      const timeout = window.setTimeout(resolve, 300)
+      window.requestAnimationFrame(() => {
+        window.clearTimeout(timeout)
+        window.setTimeout(resolve, 0)
+      })
+    })
+    fsAdapter.loadRemainingEvents(
+      () => {
+        void useEventStore.getState().reloadVisible()
+          .finally(() => useEventStore.getState().setHistoryProgress(null))
+      },
+      (progress) => useEventStore.getState().setHistoryProgress(progress),
+      afterFirstFrame,
+    ).catch((err) => {
+      console.error('[LoadEvents]', err)
+      const detail = err instanceof Error ? err.message : String(err)
+      useEventStore.getState().setHistoryProgress(null)
+      useEventStore.setState({ loadError: `历史事件补全失败：${detail}` })
+    })
     import('./stores/watchdog')
       .then(({ startFsWatcher }) => startFsWatcher(fsAdapter))
       .catch((err) => console.error('[FsWatcher]', err))

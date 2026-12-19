@@ -1,4 +1,4 @@
-import type { CalendarEvent } from './event'
+import { eventIntersectsTimeRange, type CalendarEvent } from './event'
 import type { EventSegment } from './eventSegment'
 import { getDayStart, getDayEnd, isRangeOverlapping } from './time'
 import { SLOTS_PER_HOUR } from './constants'
@@ -45,15 +45,16 @@ export function layoutDayEvents(
   const dayEnd   = getDayEnd(day)
 
   const dayEvents = events
-    .filter((e) =>
-      isRangeOverlapping(
-        { start: e.startTime, end: e.endTime },
-        { start: dayStart,    end: dayEnd    },
-      ),
-    )
+    .filter((e) => eventIntersectsTimeRange(e, dayStart, dayEnd))
     .sort((a, b) => a.startTime - b.startTime)
 
   if (dayEvents.length === 0) return []
+
+  // A time point occupies one visible grid cell, but adds no recorded minutes.
+  const slotMs = 3_600_000 / SLOTS_PER_HOUR
+  const visualEnd = (e: CalendarEvent) => e.startTime === e.endTime
+    ? dayStart + (Math.floor((e.startTime - dayStart) / slotMs) + 1) * slotMs
+    : e.endTime
 
   // --- Step 1: greedy column assignment ---
   // columnEnds[i] = latest endTime in column i
@@ -65,13 +66,13 @@ export function layoutDayEvents(
     for (let col = 0; col < columnEnds.length; col++) {
       if (columnEnds[col] <= event.startTime) {
         placed = col
-        columnEnds[col] = event.endTime
+        columnEnds[col] = visualEnd(event)
         break
       }
     }
     if (placed === -1) {
       placed = columnEnds.length
-      columnEnds.push(event.endTime)
+      columnEnds.push(visualEnd(event))
     }
     colAssigned.push(placed)
   }
@@ -83,8 +84,8 @@ export function layoutDayEvents(
       if (
         j !== i &&
         isRangeOverlapping(
-          { start: event.startTime, end: event.endTime },
-          { start: dayEvents[j].startTime, end: dayEvents[j].endTime },
+          { start: event.startTime, end: visualEnd(event) },
+          { start: dayEvents[j].startTime, end: visualEnd(dayEvents[j]) },
         )
       ) {
         maxCol = Math.max(maxCol, colAssigned[j])

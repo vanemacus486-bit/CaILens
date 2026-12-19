@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { fireAndForget } from '@/lib/fireAndForget'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Settings } from 'lucide-react'
+import { SlidersIcon } from '@/components/ui/SlidersIcon'
 import { useAppSettingsStore } from '@/stores/settingsStore'
 import { useT } from '@/i18n/useT'
 import { useDomainNav } from '@/components/nav/domainNav'
@@ -117,7 +117,7 @@ export function CompactSidebar() {
 
       {/* ── 设置 ── */}
       <button type="button" onClick={handleOpenSettings} className={`${btnBase} ${btnUnselected}`}>
-        <Settings size={16} strokeWidth={1.75} className="text-text-tertiary" />
+        <SlidersIcon size={16} strokeWidth={1.75} className="text-text-tertiary" />
         <span>{t('nav.settings')}</span>
       </button>
     </div>

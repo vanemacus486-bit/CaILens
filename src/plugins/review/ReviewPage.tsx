@@ -2,7 +2,7 @@ import './ReviewPage.css'
 /**
  * 复盘域宿主页。
  *
- * 五个子视图已经拆成独立插件（review-trend / -heatmap / -sleep / -diet / -hygiene），
+ * 子视图由独立插件提供，
  * 这里只做三件事：
  * 1. 拉数据范围（一次，别让五个插件各拉一遍）
  * 2. 从 registry 取「当前启用的子视图」，按 `?view=` 选中一格
@@ -51,11 +51,12 @@ export function ReviewPage() {
   const requested = searchParams.get('view') ?? views[0]?.id ?? ''
   const active = views.find((v) => v.id === requested) ?? views[0]
 
+  const usesSharedRange = Boolean(active && !active.managesPeriod)
   useEffect(() => {
+    if (!usesSharedRange) return
     const now = Date.now()
     fireAndForget(loadRange(now - 3 * 365 * 24 * 60 * 60_000, now), 'load stats range')
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [loadRange, usesSharedRange])
 
   useEffect(() => { document.title = 'CaILens · 复盘' }, [])
 
@@ -86,13 +87,13 @@ export function ReviewPage() {
   return (
     <EasternStatsShell>
 
-      {isLoading && rangeEvents.length === 0 && (
+      {usesSharedRange && isLoading && rangeEvents.length === 0 && (
         <div className="flex items-center justify-center min-h-[400px] flex-1">
           <Loader2 className="h-8 w-8 animate-spin text-text-tertiary" />
         </div>
       )}
 
-      {loadError && (
+      {usesSharedRange && loadError && (
         <div className="flex flex-col items-center justify-center gap-4 min-h-[400px] flex-1">
           <AlertCircle className="h-10 w-10 text-color-text-danger" />
           <p className="text-sm max-w-md text-center text-text-secondary" style={{ fontFamily: "'Source Serif 4', 'Noto Serif SC', serif" }}>
@@ -107,7 +108,7 @@ export function ReviewPage() {
         </div>
       )}
 
-      {!isLoading && !loadError && (
+      {(!usesSharedRange || (!isLoading && !loadError)) && (
         <div className="routine-container review-canvas">
           {active ? (
             <ErrorBoundary key={active.id}>
@@ -117,7 +118,7 @@ export function ReviewPage() {
             </ErrorBoundary>
           ) : (
             <p className="py-16 text-center text-sm text-text-secondary">
-              复盘的五个视角都被关掉了。到「设置 → 插件」里打开任意一个即可。
+              复盘的视角都被关掉了。到「设置 → 插件」里打开任意一个即可。
             </p>
           )}
         </div>

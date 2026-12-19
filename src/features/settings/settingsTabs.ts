@@ -22,6 +22,7 @@ export type SettingsTabIcon =
   | 'history'
   | 'palette'
   | 'layout'
+  | 'sparkles'
   | 'folder'
   | 'tags'
   | 'keyboard'
@@ -81,6 +82,16 @@ export const SETTINGS_TABS: readonly TabDef[] = [
     group: 'options',
     icon: 'layout',
     keywords: ['账户', '头像', '昵称', '语言', '默认视图'],
+  },
+  {
+    key: 'ai',
+    labelZh: 'AI 功能',
+    labelEn: 'AI features',
+    descZh: '模型连接与今日整理',
+    descEn: 'Model connection & daily review',
+    group: 'options',
+    icon: 'sparkles',
+    keywords: ['模型', '整理', 'DeepSeek', 'API Key'],
   },
   {
     key: 'file',

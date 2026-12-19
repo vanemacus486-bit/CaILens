@@ -13,6 +13,9 @@ import {
   isTauri,
   getStorageRoot,
   readDirWithContent,
+  listDirFiles,
+  readFiles,
+  readEventFilesInRange,
   readTextFile,
   writeTextFile,
   deleteFile as tauriDeleteFile,
@@ -22,8 +25,13 @@ import {
   onFsChange,
   isWithinSelfWriteWindow,
   getSelfWriteSeq,
+  type FileEntry,
   type FileEntryWithContent,
 } from '../tauriFs'
+import { formatISODate, getWeekStart } from '@/domain/time'
+
+/** 多读前一晚的文件，覆盖跨夜事件。更早开始的重叠事件由后台补齐。 */
+const WEEK_LOOKBACK_DAYS = 1
 
 /** 文件变更去抖窗口:把一次原子写产生的多个 create/modify/remove 事件合并成一次扫描。 */
 const FS_WATCH_DEBOUNCE_MS = 250
@@ -102,10 +110,157 @@ function binarySearchLeft(arr: { ts: number }[], value: number): number {
 class EventsFsTable implements StorageTable<CalendarEvent> {
   private index: MemoryIndex
   private rootPath: string
+  private completion: Promise<void> | undefined
+  /** 已经载入内存事件索引的文件路径(后台补全用来跳过已读文件)。 */
+  private loadedFiles = new Set<string>()
+  private candidateReads = new Map<string, Promise<void>>()
+  /** 后台分批补全正在进行时,ensureComplete 等它收尾,避免重复全量扫。 */
+  private stagedCompletion: Promise<void> | undefined
+  /** 权威重载的代数:分批读取期间索引若被替换,旧批次不得合并或标完成。 */
+  private generation = 0
+  /** 已确认从磁盘硬删除的事件 ID，避免并发扫描的旧快照把它们复活。 */
+  private deletedIds = new Set<string>()
 
   constructor(index: MemoryIndex, rootPath: string) {
     this.index = index
     this.rootPath = rootPath
+  }
+
+  async readRangeCandidates(start: number, end: number): Promise<void> {
+    if (this.index.eventsInitialized) return
+    const firstDay = new Date(start)
+    firstDay.setDate(firstDay.getDate() - WEEK_LOOKBACK_DAYS)
+    const from = formatISODate(firstDay)
+    const to = formatISODate(new Date(end))
+    const key = `${from}/${to}`
+    const pending = this.candidateReads.get(key)
+    if (pending) return pending
+
+    const generation = this.generation
+    const read = readEventFilesInRange(joinPath(this.rootPath, 'events'), from, to)
+      .then((entries) => {
+        if (!this.index.eventsInitialized && this.generation === generation) {
+          this.mergeEntries(entries)
+          this.rebuildStartTimeIndex()
+        }
+      })
+      .catch((error: unknown) => {
+        this.candidateReads.delete(key)
+        throw error
+      })
+    this.candidateReads.set(key, read)
+    return read
+  }
+
+  async ensureComplete(): Promise<void> {
+    if (!this.rootPath) throw new Error('尚未配置事件存储目录')
+    if (this.index.eventsInitialized) return
+    if (this.stagedCompletion) {
+      try {
+        await this.stagedCompletion
+        if (this.index.eventsInitialized) return
+      } catch {
+        // 分批读取中途失败 → 落到下面的一次性全量读;全量读失败也会向上抛出。
+      }
+    }
+    this.completion ??= readDirWithContent(joinPath(this.rootPath, 'events'))
+      .then(async (entries) => {
+        if (!this.index.eventsInitialized) await this.mergeFromScan(entries)
+      })
+      .finally(() => { this.completion = undefined })
+    await this.completion
+  }
+
+  /**
+   * 后台分阶段补全历史事件:按「月目录」把剩余历史拆成若干批,每批只读该批
+   * 未载入的文件(读取走 readOne/Batch),批与批之间让出事件循环。
+   *
+   * 全量完成后才把 eventsInitialized 置 true —— 分批过程中若有人调
+   * ensureComplete,会等 here 的同一个 promise,不会并发再扫一遍。
+   */
+  async loadInStages(
+    listPaths: () => Promise<FileEntry[]>,
+    readPaths: (paths: string[]) => Promise<FileEntryWithContent[]>,
+    onStage?: (progress: { loaded: number; total: number }) => void,
+    yieldBetween: () => Promise<void> = () => new Promise<void>((r) => setTimeout(r, 0)),
+  ): Promise<void> {
+    if (!this.rootPath) return
+    if (this.index.eventsInitialized) return
+    if (this.stagedCompletion) { await this.stagedCompletion; return }
+    const generation = this.generation
+    const ensureCurrent = () => {
+      if (this.generation === generation) return
+      if (this.index.eventsInitialized) return
+      throw new Error('Event index changed during staged load; retry from a full scan')
+    }
+    const stages = (async () => {
+      const files = await listPaths()
+      ensureCurrent()
+      if (this.index.eventsInitialized) return
+      // 按月归档:路径形如 .../events/YYYY/MM/name.json;最近月份先读(先可回看最近几周)
+      const byMonth = new Map<string, string[]>()
+      for (const f of files) {
+        if (!f.path.endsWith('.json')) continue
+        if (this.loadedFiles.has(f.path)) continue
+        const parts = f.path.split('/')
+        const key = parts.length >= 2 ? parts.slice(-3, -1).join('/') : ''
+        const list = byMonth.get(key)
+        if (list) list.push(f.path)
+        else byMonth.set(key, [f.path])
+      }
+      const pending = [...byMonth.entries()].sort((a, b) => b[0].localeCompare(a[0])).flatMap(([, paths]) => paths)
+      const total = files.length
+      let loaded = total - pending.length
+      const batchSize = 140
+      onStage?.({ loaded, total })
+      for (let offset = 0; offset < pending.length; offset += batchSize) {
+        const batch = pending.slice(offset, offset + batchSize)
+        ensureCurrent()
+        if (this.index.eventsInitialized) return
+        const entries = await readPaths(batch)
+        ensureCurrent()
+        if (this.index.eventsInitialized) return
+        const returned = new Set(entries.map((entry) => entry.path))
+        if (batch.some((path) => !returned.has(path))) {
+          throw new Error('Event file list changed during staged load; retry from a full scan')
+        }
+        this.mergeEntries(entries)
+        // 每批重建排序索引(几千条排序 ~ 1ms):加载中间翻周也能看到已读数据
+        this.rebuildStartTimeIndex()
+        loaded += batch.length
+        onStage?.({ loaded, total })
+        await yieldBetween()
+      }
+      ensureCurrent()
+      if (this.index.eventsInitialized) return
+      this.index.eventsInitialized = true
+    })()
+    this.stagedCompletion = stages
+    try {
+      await stages
+    } finally {
+      if (this.stagedCompletion === stages) this.stagedCompletion = undefined
+    }
+  }
+
+  /** 把一批文件内容合入内存索引；已存在的事件不覆盖（保留首屏刚编辑过的新值）。 */
+  private mergeEntries(entries: FileEntryWithContent[]): void {
+    for (const entry of entries) {
+      this.loadedFiles.add(entry.path)
+      if (!entry.path.endsWith('.json')) continue
+      try {
+        const parsed = JSON.parse(entry.content)
+        if (parsed.type === 'event' && parsed.data) {
+          const event = parsed.data as CalendarEvent
+          if (this.deletedIds.has(event.id)) continue
+          if (!this.index.events.has(event.id)) {
+            this.index.events.set(event.id, { event, filePath: entry.path })
+          }
+        }
+      } catch {
+        // skip unparseable files
+      }
+    }
   }
 
   async get(id: string): Promise<CalendarEvent | undefined> {
@@ -140,6 +295,9 @@ class EventsFsTable implements StorageTable<CalendarEvent> {
     const content = JSON.stringify({ schemaVersion: CURRENT_SCHEMA_VERSION, type: 'event', data: event }, null, 2)
     if (!existing?.filePath) await createDirAll(dir)
     this.index.events.set(event.id, { event, filePath })
+    this.deletedIds.delete(event.id)
+    // 已写入内存的事件,后台补全时不必再从盘上读它
+    this.loadedFiles.add(filePath)
     try {
       await writeTextFile(filePath, content)
     } catch (error) {
@@ -203,6 +361,8 @@ class EventsFsTable implements StorageTable<CalendarEvent> {
         if (remains) throw error
       }
       this.index.events.delete(id)
+      this.loadedFiles.delete(existing.filePath)
+      this.deletedIds.add(id)
       this.rebuildStartTimeIndex()
     }
   }
@@ -231,6 +391,14 @@ class EventsFsTable implements StorageTable<CalendarEvent> {
       const loIdx = binarySearchLeft(this.index.eventsByStartTime, lo)
       const hiIdx = binarySearchLeft(this.index.eventsByStartTime, hi)
       results = this.index.eventsByStartTime.slice(loIdx, hiIdx).map((e) => this.index.events.get(e.id)!.event)
+      if (opts.filter) {
+        results = results.filter(opts.filter)
+      }
+    } else if (opts.where?.key === 'endTime' && opts.where.op === 'above') {
+      const threshold = opts.where.value as number
+      results = Array.from(this.index.events.values())
+        .map((e) => e.event)
+        .filter((event) => event.endTime > threshold)
       if (opts.filter) {
         results = results.filter(opts.filter)
       }
@@ -269,9 +437,14 @@ class EventsFsTable implements StorageTable<CalendarEvent> {
 
   async loadFromScan(entries: FileEntryWithContent[], markInitialized = true): Promise<void> {
     // 权威重载:清空后按磁盘上现存的事件文件重建,删除的事件不会复活
+    this.generation++
+    this.candidateReads.clear()
     this.index.events.clear()
+    this.loadedFiles.clear()
+    this.deletedIds.clear()
     for (const entry of entries) {
       if (!entry.path.endsWith('.json')) continue
+      this.loadedFiles.add(entry.path)
       try {
         const parsed = JSON.parse(entry.content)
         if (parsed.type === 'event' && parsed.data) {
@@ -292,20 +465,7 @@ class EventsFsTable implements StorageTable<CalendarEvent> {
    * 只补充磁盘上尚未在内存中的历史事件。用于启动后台补全 loadRemainingEvents()。
    */
   async mergeFromScan(entries: FileEntryWithContent[]): Promise<void> {
-    for (const entry of entries) {
-      if (!entry.path.endsWith('.json')) continue
-      try {
-        const parsed = JSON.parse(entry.content)
-        if (parsed.type === 'event' && parsed.data) {
-          const event = parsed.data as CalendarEvent
-          if (!this.index.events.has(event.id)) {
-            this.index.events.set(event.id, { event, filePath: entry.path })
-          }
-        }
-      } catch {
-        // skip unparseable files
-      }
-    }
+    this.mergeEntries(entries)
     this.rebuildStartTimeIndex()
     this.index.eventsInitialized = true
   }
@@ -974,7 +1134,7 @@ class ProfileFsTable implements StorageTable<Profile> {
 // ── FileSystemAdapter ────────────────────────────────────────
 
 export class FileSystemAdapter implements StorageAdapter {
-  events: StorageTable<CalendarEvent>
+  events: StorageAdapter['events']
   categories: StorageTable<Category>
   settings: StorageTable<AppSettings>
   weeklyEstimates: StorageTable<WeeklyEstimate>
@@ -1087,17 +1247,23 @@ export class FileSystemAdapter implements StorageAdapter {
   }
 
   /**
-   * 启动首屏加载:单文件表(都很小) + 最近两个月事件(覆盖当前周及邻近周),
-   * 让首屏立即可交互。其余历史事件交给 loadRemainingEvents() 在后台补全。
+   * 启动首屏加载:单文件表(都很小) + 「当周」事件窗口。
+   *
+   * 「当周」窗口包含前一个周日，覆盖跨夜事件，截至下周一（不含）。
+   * 按事件文件名的日期前缀只读这段(见 Rust `read_event_files_in_range`),不再扫
+   * 整月目录。其余历史事件交给 loadRemainingEvents() 在后台分批补全。
    */
   async quickScanInitial(): Promise<void> {
     if (!this.rootPath) return
     const root = this.rootPath
+    const weekStart = getWeekStart(new Date(), 1)
+    const weekFrom = formatISODate(new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() - WEEK_LOOKBACK_DAYS))
+    const weekTo = formatISODate(new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + 7))
 
-    // 三组独立读盘(单文件表 / estimates / 最近事件)并发发起——async 命令在
+    // 三组独立读盘(单文件表 / estimates / 当周事件)并发发起——async 命令在
     // Rust 阻塞线程池上真正并行,启动等待缩短为最慢一路;读完再按原顺序应用。
     const SINGLE_FILES = ['categories.json', 'settings.json', 'profile.json', 'todos.json', 'todoLists.json', 'goals.json', 'projects.json']
-    const [singleEntries, estEntries, recent] = await Promise.all([
+    const [singleEntries, estEntries, week] = await Promise.all([
       Promise.all(SINGLE_FILES.map(async (name): Promise<FileEntryWithContent | null> => {
         try {
           const content = await readTextFile(joinPath(root, name))
@@ -1105,7 +1271,7 @@ export class FileSystemAdapter implements StorageAdapter {
         } catch { return null /* 文件可能尚不存在(新库) */ }
       })),
       readDirWithContent(joinPath(root, 'estimates')).catch(() => [] as FileEntryWithContent[] /* 目录可能不存在 */),
-      this.readRecentEventEntries(2),
+      readEventFilesInRange(joinPath(root, 'events'), weekFrom, weekTo, true),
     ])
     const metaEntries: FileEntryWithContent[] = [
       ...singleEntries.filter((e): e is FileEntryWithContent => e !== null),
@@ -1120,36 +1286,36 @@ export class FileSystemAdapter implements StorageAdapter {
     await (this.todos as TodosFsTable).loadFromScan(metaEntries)
     await (this.todoLists as TodoListsFsTable).loadFromScan(metaEntries)
 
-    // 最近两个月事件(当前月 + 上月,自动跨年),以「部分加载」标记(markInitialized=false)
-    await (this.events as EventsFsTable).loadFromScan(recent, false)
-  }
-
-  /** 读取最近 N 个自然月的事件文件内容(events/YYYY/MM/),各月目录并行读。 */
-  private async readRecentEventEntries(months: number): Promise<FileEntryWithContent[]> {
-    if (!this.rootPath) return []
-    const rootPath = this.rootPath
-    const now = new Date()
-    const dirs: string[] = []
-    for (let i = 0; i < months; i++) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
-      dirs.push(joinPath(rootPath, 'events', String(d.getFullYear()), pad2(d.getMonth() + 1)))
-    }
-    const results = await Promise.all(
-      dirs.map((dir) => readDirWithContent(dir).catch(() => [] as FileEntryWithContent[] /* 月目录可能不存在 */)),
-    )
-    return results.flat()
+    // 当周事件,以「部分加载」标记(markInitialized=false);其余历史随后台批补全
+    await (this.events as EventsFsTable).loadFromScan(week, false)
   }
 
   /**
-   * 后台补全:扫描全部历史事件并合并进内存索引(不清空首屏已加载的最近事件),
-   * 完成后通过 onReady 回调通知上层静默刷新视图。由 main.tsx 在首屏渲染后调用。
+   * 后台补全:列出全部事件文件路径(无内容),按月份分批读取并合入内存索引,
+   * 批间让出事件循环 —— 补全期间界面点击保持响应。完成后通过 onReady
+   * 回调通知上层静默刷新视图。由 main.tsx 在首屏渲染后调用。
    */
-  async loadRemainingEvents(onReady?: () => void): Promise<void> {
-    if (!this.rootPath) return
+  async loadRemainingEvents(
+    onReady?: () => void,
+    onProgress?: (progress: { loaded: number; total: number }) => void,
+    whenToStart?: Promise<void>,
+  ): Promise<void> {
+    const root = this.rootPath
+    if (!root) return
+    const eventsTable = this.events as EventsFsTable
     try {
-      const entries = await readDirWithContent(joinPath(this.rootPath, 'events'))
-      await (this.events as EventsFsTable).mergeFromScan(entries)
-    } catch { /* ignore */ }
+      await eventsTable.loadInStages(
+        async () => {
+          await whenToStart
+          return listDirFiles(joinPath(root, 'events'))
+        },
+        (paths) => readFiles(paths),
+        onProgress,
+      )
+    } catch {
+      // 分批读取失败不会标完成；退回一次性权威全量扫描，仍失败则向上抛出，不调用 onReady。
+      await this.events.ensureComplete?.()
+    }
     onReady?.()
   }
 

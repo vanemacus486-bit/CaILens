@@ -18,10 +18,14 @@ export function installCategoryColors(store: {
       const value = computed.getPropertyValue(`--event-${c.id}-${role}`).trim()
         || computed.getPropertyValue(`--event-${c.id}-fill`).trim()
       palette.set(`${c.id}-${role}`, value)
-      root.style.setProperty(`--category-palette-${c.id}-${role}`, value)
-      overrides.add(`--category-palette-${c.id}-${role}`)
     }
     const baseSleep = computed.getPropertyValue('--cat-sleep').trim()
+    // getComputedStyle 是实时的。先读完整个色板，避免每写一个变量就重新计算样式。
+    for (const [name, value] of palette) {
+      const key = `--category-palette-${name}`
+      root.style.setProperty(key, value)
+      overrides.add(key)
+    }
     for (const c of store.getState().categories) {
       if (!/^[a-zA-Z0-9_-]+$/.test(c.id)) continue
       if (c.id === 'stone' && c.color !== 'stone') {

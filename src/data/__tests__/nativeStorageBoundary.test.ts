@@ -17,6 +17,9 @@ beforeEach(() => {
     if (command === 'select_storage_root') return 'E:/native choice'
     if (command === 'read_text_file') throw new Error('ENOENT')
     if (command === 'read_dir_with_content') return []
+    if (command === 'read_event_files_in_range') return []
+    if (command === 'list_dir_files') return []
+    if (command === 'read_files') return []
     if (command === 'export_text_file') return true
   })
   localStorage.clear()
@@ -34,6 +37,28 @@ describe('native storage boundary compatibility', () => {
     expect(native.invoke.mock.calls.filter(([cmd]) => cmd === 'read_text_file').every(([, args]) =>
       args.path.startsWith('D:/chosen 数据/') && !args.path.endsWith('cailens-config.json'),
     )).toBe(true)
+  })
+
+  it('startup reads only the prewarmed current-week event range across New Year', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      // 2027-01-31 是周日:所属周从 2027-01-25(周一)开始 → 候选窗口 [2027-01-24, 2027-02-01)
+      vi.setSystemTime(new Date(2027, 0, 31, 12))
+      const adapter = new FileSystemAdapter()
+      await adapter.initialize()
+      await adapter.loadRemainingEvents()
+      await adapter.fullScan()
+      const rangeScans = native.invoke.mock.calls.filter(([cmd]) => cmd === 'read_event_files_in_range')
+      expect(rangeScans).toEqual([
+        ['read_event_files_in_range', { path: 'D:/chosen 数据/events', from: '2027-01-24', to: '2027-02-01', startup: true }],
+      ])
+      // 首屏不再整月读取事件
+      const dirScans = native.invoke.mock.calls.filter(([cmd]) => cmd === 'read_dir_with_content')
+      expect(dirScans.filter(([, args]) => args.startup)).toEqual([])
+      expect(dirScans.some(([, args]) => args.path === 'D:/chosen 数据/events')).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('keeps fresh installs unconfigured without authorizing a localStorage path', async () => {
@@ -72,6 +97,7 @@ describe('native storage boundary compatibility', () => {
     native.invoke.mockImplementation(async (command: string) => {
       if (command === 'get_storage_root') return root
       if (command === 'read_dir_with_content') return []
+      if (command === 'read_event_files_in_range') return []
       if (command === 'read_text_file') throw new Error('ENOENT')
     })
     const adapter = new FileSystemAdapter()

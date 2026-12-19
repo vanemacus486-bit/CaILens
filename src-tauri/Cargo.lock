@@ -6,8 +6,11 @@ version = 3
 name = "CaILens"
 version = "4.0.0"
 dependencies = [
+ "chrono",
  "log",
  "notify",
+ "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "tauri",
@@ -20,6 +23,9 @@ dependencies = [
  "tauri-plugin-process",
  "tauri-plugin-updater",
  "tempfile",
+ "url",
+ "webview2-com",
+ "windows",
 ]
 
 [[package]]

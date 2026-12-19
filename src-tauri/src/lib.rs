@@ -1,9 +1,13 @@
+mod ai_commands;
 mod fs_commands;
+mod startup;
 mod path_security;
 mod storage_root;
 mod export_commands;
 mod desktop_settings;
 mod cli_commands;
+#[cfg(windows)]
+mod week_keys;
 
 use tauri::{Emitter, Manager};
 use tauri_plugin_global_shortcut::{Builder, GlobalShortcutExt};
@@ -42,11 +46,16 @@ pub fn run() {
         .setup(move |app| {
             desktop_settings::initialize(app.handle()).map_err(std::io::Error::other)?;
             storage_root::initialize(app.handle()).map_err(std::io::Error::other)?;
+            startup::begin(app.handle());
             #[cfg(target_os = "windows")]
             {
                 main_config.additional_browser_args = Some(desktop_settings::browser_args(app.handle()));
             }
-            tauri::WebviewWindowBuilder::from_config(app, &main_config)?.build()?;
+            let main = tauri::WebviewWindowBuilder::from_config(app, &main_config)?.build()?;
+            #[cfg(windows)]
+            week_keys::install(&main)?;
+            #[cfg(not(windows))]
+            let _ = main;
 
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -94,6 +103,9 @@ pub fn run() {
         .manage(fs_commands::WatcherState::default())
         .invoke_handler(tauri::generate_handler![
             fs_commands::read_dir_recursive,
+            fs_commands::list_dir_files,
+            fs_commands::read_files,
+            startup::read_event_files_in_range,
             fs_commands::read_dir_with_content,
             fs_commands::read_text_file,
             fs_commands::write_text_file,
@@ -111,6 +123,10 @@ pub fn run() {
             cli_commands::cli_status,
             cli_commands::cli_enable,
             cli_commands::cli_disable,
+            ai_commands::ai_get_key_status,
+            ai_commands::ai_set_key,
+            ai_commands::ai_list_models,
+            ai_commands::ai_complete,
         ])
         .run(context)
         .expect("error while running tauri application");

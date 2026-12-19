@@ -8,6 +8,7 @@ import {
   format as dfnFormat,
   parseISO,
 } from 'date-fns'
+import { eventIntersectsTimeRange } from './event'
 
 // ── Week ─────────────────────────────────────────────────
 
@@ -103,10 +104,7 @@ export function isEventOnDay(
   event: { startTime: number; endTime: number },
   day: Date,
 ): boolean {
-  return isRangeOverlapping(
-    { start: event.startTime, end: event.endTime },
-    { start: getDayStart(day), end: getDayEnd(day) },
-  )
+  return eventIntersectsTimeRange(event, getDayStart(day), getDayEnd(day))
 }
 
 // Exact number of ms in 7 days — no DST ambiguity since we work in UTC epoch ms.

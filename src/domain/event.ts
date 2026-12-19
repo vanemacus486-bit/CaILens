@@ -156,6 +156,8 @@ export interface CalendarEvent {
   projectId?: string
   description?: string
   location?: string
+  /** 一句话补记的类型和时间是否由估算得出。起床点的开始和结束相等。 */
+  dayRecall?: { kind: 'wake' | 'meal' | 'activity'; estimated: boolean }
   /** 类型化事件标识（"meal"/"sleep"/"hygiene"/null），便于快速筛选 */
   typedKey?: 'meal' | 'sleep' | 'hygiene' | null
   /** 类型化事件数据（Sleep / Meal / Hygiene），无此字段则为普通事件 */
@@ -175,6 +177,11 @@ export interface CalendarEvent {
   }
   createdAt: number   // UTC ms
   updatedAt: number   // UTC ms
+}
+
+/** Half-open range that also includes point events at its lower bound. */
+export function eventIntersectsTimeRange(event: Pick<CalendarEvent, 'startTime' | 'endTime'>, start: number, end: number): boolean {
+  return event.startTime < end && (event.endTime > start || event.startTime === start && event.endTime === start)
 }
 
 export type CreateEventInput = Omit<CalendarEvent, 'id' | 'createdAt' | 'updatedAt'> & {

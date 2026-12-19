@@ -49,6 +49,20 @@ describe('empty input', () => {
   })
 })
 
+describe('day recall points', () => {
+  it('renders midnight once and keeps simultaneous activities visible without adding duration', () => {
+    const wake = makeEvent('wake', 0, 0)
+    const run = makeEvent('run', 0, 1)
+    for (const pair of [[wake, run], [run, wake]]) {
+      const result = layoutDayEvents(pair, DAY)
+      expect(result.map(x => x.totalColumns)).toEqual([2, 2])
+      expect(result.map(x => x.columnIndex)).toEqual([0, 1])
+      expect(result.find(x => x.event.id === 'wake')).toMatchObject({ rowStart: 1, rowEnd: 2, event: { endTime: ts(0) } })
+    }
+    expect(layoutDayEvents([wake], new Date(2026, 3, 19))).toEqual([])
+  })
+})
+
 describe('single event', () => {
   it('assigns rowStart and rowEnd correctly for an 8:00-9:00 event', () => {
     const result = layoutDayEvents([makeEvent('a', 8, 9)], DAY)

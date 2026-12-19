@@ -4,6 +4,7 @@ import { SettingsAbout } from './SettingsAbout'
 import { SettingsVersions } from './SettingsVersions'
 import { SettingsAppearance } from './SettingsAppearance'
 import { SettingsInterface } from './SettingsInterface'
+import { SettingsAi } from './SettingsAi'
 import { SettingsData } from './SettingsData'
 import { SettingsShortcuts } from './SettingsShortcuts'
 import { SettingsCorePlugins } from './SettingsCorePlugins'
@@ -25,6 +26,7 @@ export const TAB_CONTENT: Record<SettingsTab, FC> = {
   versions: SettingsVersions,
   appearance: SettingsAppearance,
   interface: SettingsInterface,
+  ai: SettingsAi,
   file: SettingsData,
   categories: SettingsCategoriesPage,
   shortcuts: SettingsShortcuts,

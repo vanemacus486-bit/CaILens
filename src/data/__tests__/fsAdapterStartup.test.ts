@@ -3,8 +3,9 @@
  *
  * 桌面文件存储下,启动不再一次性扫描全部事件(记久了可达上万个文件,阻塞首屏 +
  * 内存峰值高)。改为:
- *   阶段1 quickScanInitial —— 只加载单文件表 + 最近两个月事件,让首屏立即可用;
- *   阶段2 loadRemainingEvents —— 后台合并补全全部历史事件,且不清空阶段1已加载的内容。
+ *   阶段1 quickScanInitial —— 只加载单文件表 + 「当周」窗口事件,让首屏立即可用;
+ *   阶段2 loadRemainingEvents —— 后台按月份分批合并补全全部历史事件,
+ *          且不清空阶段1已加载的内容。
  *
  * 这里用 mock 的 tauriFs 验证两阶段的数据正确性:首屏不含历史、后台合并不丢数据。
  */
@@ -16,8 +17,8 @@ vi.mock('../tauriFs', () => {
   const curY = String(now.getFullYear())
   const curM = String(now.getMonth() + 1).padStart(2, '0')
 
-  const ev = (id: string, startTime: number) => ({
-    path: `/data/events/seg/${id}.json`,
+  const ev = (id: string, startTime: number, path: string) => ({
+    path,
     modified: 0,
     content: JSON.stringify({
       schemaVersion: 1,
@@ -29,6 +30,10 @@ vi.mock('../tauriFs', () => {
       },
     }),
   })
+
+  // 当周事件在「本月」目录里;历史事件在更早的分区目录里
+  const recent = ev('recent1', Date.now(), `/data/events/${curY}/${curM}/recent1.json`)
+  const old = ev('old1', 100, '/data/events/2025/01/old1.json')
 
   return {
     isTauri: () => true,
@@ -42,10 +47,19 @@ vi.mock('../tauriFs', () => {
     readDirWithContent: async (dir: string) => {
       const d = String(dir).replace(/\\/g, '/')
       if (d.endsWith('/estimates')) return []
-      if (d.endsWith('/events')) return [ev('recent1', Date.now()), ev('old1', 100)] // 全量:最近 + 历史
-      if (d.includes(`/events/${curY}/${curM}`)) return [ev('recent1', Date.now())]  // 仅当前月
-      return [] // 上月 / 其它月目录为空
+      if (d.endsWith('/events')) return [recent, old]
+      return []
     },
+    // 启动阶段:按日期区间只读当周窗口 → 只返回当周事件
+    readEventFilesInRange: async () => [recent],
+    // 后台补全:先列全部路径(无内容),再按批读内容
+    listDirFiles: async () => [
+      { path: recent.path, modified: 0 },
+      { path: old.path, modified: 0 },
+    ],
+    readFiles: async (paths: string[]) => paths
+      .map((path) => (path === recent.path ? recent : path === old.path ? old : null))
+      .filter((e): e is NonNullable<typeof e> => e !== null),
     writeTextFile: async () => {},
     deleteFile: async () => {},
     createDirAll: async () => {},
@@ -63,7 +77,7 @@ import { FileSystemAdapter } from '../adapters/FileSystemAdapter'
 import type { CalendarEvent } from '@/domain/event'
 
 describe('FileSystemAdapter 启动分阶段加载', () => {
-  it('阶段1 quickScanInitial: 加载单文件表 + 最近事件,不含历史事件', async () => {
+  it('阶段1 quickScanInitial: 加载单文件表 + 当周事件,不含历史事件', async () => {
     const a = new FileSystemAdapter()
     a.setRootPath('/data')
     await a.quickScanInitial()
@@ -72,25 +86,30 @@ describe('FileSystemAdapter 启动分阶段加载', () => {
     expect((await a.todos.getAll()).length).toBe(2)
     expect((await a.categories.getAll()).length).toBeGreaterThanOrEqual(1)
 
-    // 最近事件在,历史事件还没加载
+    // 当周事件在,历史事件还没加载
     expect(await a.events.get('recent1')).toBeTruthy()
     expect(await a.events.get('old1')).toBeUndefined()
   })
 
-  it('阶段2 loadRemainingEvents: 合并补全历史,保留最近事件,并回调 onReady', async () => {
+  it('阶段2 loadRemainingEvents: 分批合并补全历史,保留当周事件,并回调 onReady', async () => {
     const a = new FileSystemAdapter()
     a.setRootPath('/data')
     await a.quickScanInitial()
 
     let readyCalls = 0
-    await a.loadRemainingEvents(() => { readyCalls++ })
+    const progress: { loaded: number; total: number }[] = []
+    await a.loadRemainingEvents(() => { readyCalls++ }, (p) => progress.push(p))
 
     expect(await a.events.get('recent1')).toBeTruthy() // 阶段1的没被清空
     expect(await a.events.get('old1')).toBeTruthy()     // 历史已补全
     expect(readyCalls).toBe(1)
+    // 后台补全应上报进度(已读文件不再重复读)
+    expect(progress.length).toBeGreaterThan(0)
+    const last = progress[progress.length - 1]
+    expect(last.loaded).toBe(last.total)
   })
 
-  it('合并是去重的:同一事件不会因「最近 + 全量」都含它而出现两份', async () => {
+  it('合并是去重的:同一事件不会因「当周 + 全量」都含它而出现两份', async () => {
     const a = new FileSystemAdapter()
     a.setRootPath('/data')
     await a.quickScanInitial()
@@ -98,6 +117,19 @@ describe('FileSystemAdapter 启动分阶段加载', () => {
 
     const all = await a.events.getAll()
     expect(all.filter((e) => e.id === 'recent1').length).toBe(1)
+  })
+
+  it('ensureComplete 在后台分批补全进行中时等待同一次补全,不会另起全量读', async () => {
+    const a = new FileSystemAdapter()
+    a.setRootPath('/data')
+    await a.quickScanInitial()
+
+    const staged = a.loadRemainingEvents()
+    const complete = a.events.ensureComplete?.()
+    await Promise.all([staged, complete])
+
+    expect(await a.events.get('old1')).toBeTruthy()
+    expect(await a.events.get('recent1')).toBeTruthy()
   })
 })
 

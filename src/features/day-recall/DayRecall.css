@@ -1,0 +1,73 @@
+.day-recall {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: calc(100vw - 24px);
+  max-height: calc(100dvh - 32px);
+  padding: clamp(12px, 3vw, 20px);
+  color: var(--ink);
+  font: var(--text-sm)/1.5 var(--font-ui);
+  overflow: auto;
+}
+.day-recall .dr-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  gap: var(--space-3);
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+.day-recall .dr-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.day-recall .dr-push { margin-inline-start: auto; }
+.day-recall .dr-sub { color: var(--ink-2); font-size: var(--text-xs); }
+.day-recall .dr-sub strong { font-weight: 500; color: var(--ink); }
+.day-recall .dr-row button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: 32px;
+  padding: 4px 9px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.day-recall .dr-row button:disabled { cursor: default; opacity: .45; }
+.day-recall .dr-row button:enabled:hover { background: var(--surface-hover); }
+.day-recall .dr-row button[aria-pressed='true'], .day-recall .dr-wake button:first-child { background: var(--surface-sunken); color: var(--ink); }
+.day-recall .dr-row button.dr-primary { background: var(--ink); color: var(--surface-raised); padding-inline: 14px; }
+.day-recall .dr-row button.dr-primary:enabled:hover { background: var(--ink-2); }
+.day-recall :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--surface-base);
+  color: var(--ink);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.day-recall :is(button, textarea, input, select):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.day-recall textarea { width: 100%; padding: 12px; resize: vertical; min-height: 90px; max-height: 36vh; font: var(--text-base)/1.8 var(--font-display); }
+.day-recall .dr-scroll { min-height: 84px; overflow-y: auto; overscroll-behavior: contain; padding-inline: 4px; }
+.day-recall .dr-wake { margin-bottom: 8px; }
+.day-recall .dr-note { font-size: var(--text-xs); color: var(--ink-2); background: var(--surface-sunken); padding: 8px 12px; border-radius: var(--radius-sm); max-height: 16vh; overflow: auto; overflow-wrap: anywhere; flex-shrink: 0; }
+.day-recall .dr-scroll .dr-note { margin-bottom: 12px; }
+.day-recall .dr-edit input[name='title'] { width: 120px; flex: 1 1 110px; }
+.day-recall .dr-edit select { max-width: 140px; }
+.day-recall .dr-footer, .day-recall .dr-edit { border-top: 1px solid var(--line); padding-top: var(--space-3); }
+@media (max-width: 440px) {
+  .day-recall .dr-row { gap: var(--space-1); }
+  .day-recall .dr-row button { padding-inline: 6px; }
+  .day-recall .dr-footer .dr-sub { width: 100%; }
+}

@@ -37,7 +37,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { WindowControls } from '@/components/nav/WindowControls'
 import { SettingsPage } from './SettingsPage'
 
-/** 标题栏：整条都是拖拽区，只有按钮用 `data-tauri-drag-region={false}` 排除 */
+/** 标题文字和空白区可拖动，交互控件由 Tauri 自动排除。 */
 const TITLEBAR =
   'flex-shrink-0 flex items-center gap-2 h-10 pl-3 pr-1 select-none ' +
   'border-b border-border-subtle bg-surface-raised/60'
@@ -126,10 +126,10 @@ export function SettingsWindow() {
 
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-surface-base">
-      <header className={TITLEBAR} data-tauri-drag-region>
+      <header className={TITLEBAR} data-tauri-drag-region="deep">
         <SettingsIcon size={14} strokeWidth={1.75} className="text-text-tertiary flex-shrink-0" />
         <span className="text-xs font-sans font-medium text-text-secondary truncate">设置</span>
-        <div className="flex-1" data-tauri-drag-region />
+        <div className="flex-1 self-stretch" data-tauri-drag-region />
         <WindowControls fullscreenToggle />
       </header>
 

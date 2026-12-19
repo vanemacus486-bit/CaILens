@@ -18,6 +18,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2.6.0", features = [] }
 
 [dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
@@ -31,6 +32,13 @@ tauri-plugin-notification = "2"
 notify = { version = "7", features = [] }
 tempfile = "=3.27.0"
 tauri-plugin-opener = "2"
+reqwest = { version = "0.13.3", default-features = false, features = ["json", "rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+url = "2"
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.38.2"
+windows = { version = "0.61.3", features = ["Win32_UI_Accessibility", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_System_Com", "Win32_System_Variant", "Win32_System_Ole", "Win32_Security_Credentials"] }
 
 # 构建提速：对 webview 壳应用，激进 Rust 优化几乎不改善终端体验，却拖慢每次重打。
 # 要最小体积发版包，把 lto 改回 true、codegen-units 改回 1、opt-level 改回 3 即可。

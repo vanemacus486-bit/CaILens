@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { HashRouter, Navigate, Route, Routes, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { WeekView } from '@/features/week-view/WeekView'
 import { TopNavBar } from '@/components/nav/TopNavBar'
@@ -387,6 +387,8 @@ export default function App() {
   // hook 必须在任何条件返回之前调用（rules-of-hooks）。
   // 返回的是 Route 元素数组，靠 Fragment 让 react-router 认作合法 children。
   const pluginRoutes = usePluginRoutes()
+  // 与首次提交同步移除遮罩，避免在 React 调度期间露出空白页。
+  useLayoutEffect(() => { document.getElementById('splash-screen')?.remove() }, [])
 
   return (
     <HashRouter>

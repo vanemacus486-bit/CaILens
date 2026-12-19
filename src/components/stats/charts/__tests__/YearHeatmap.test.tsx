@@ -15,10 +15,10 @@ const CATEGORY_IDS: CategoryId[] = ['accent', 'sage', 'sand', 'sky', 'rose', 'st
 
 function makeCategories(): Category[] {
   return [
-    { id: 'accent', name: '主�1�7矛盾', color: 'accent', weeklyBudget: 20, folders: [] },
-    { id: 'sage', name: '次�1�7矛盾', color: 'sage', weeklyBudget: 10, folders: [] },
+    { id: 'accent', name: '主�1�7矛盾', color: 'accent', weeklyBudget: 20, folders: [] },
+    { id: 'sage', name: '次�1�7矛盾', color: 'sage', weeklyBudget: 10, folders: [] },
     { id: 'sand', name: '庶务时间', color: 'sand', weeklyBudget: 5, folders: [] },
-    { id: 'sky', name: '丄1�7��提升', color: 'sky', weeklyBudget: 5, folders: [] },
+    { id: 'sky', name: '丄1�7��提升', color: 'sky', weeklyBudget: 5, folders: [] },
     { id: 'rose', name: '休息娱乐', color: 'rose', weeklyBudget: 5, folders: [] },
     { id: 'stone', name: '睡眠时长', color: 'stone', weeklyBudget: 3, folders: [] },
   ]
@@ -38,7 +38,7 @@ function makeEvent(overrides: Partial<CalendarEvent> = {}): CalendarEvent {
   }
 }
 
-// ┢�┢� computeYearDailyGrid ┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�
+// ┢�┢� computeYearDailyGrid ┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�
 
 describe('computeYearDailyGrid', () => {
   it('returns 365 days for a non-leap year', () => {
@@ -79,8 +79,8 @@ describe('computeYearDailyGrid', () => {
 
   it('computes correct ratio based on weekly budget', () => {
     const categories = makeCategories()
-    // accent weeklyBudget = 20 �?daily target = 20/7 �?2.857h
-    // 2h event �?ratio = 2 / 2.857 �?0.7
+    // accent weeklyBudget = 20 �?daily target = 20/7 �?2.857h
+    // 2h event �?ratio = 2 / 2.857 �?0.7
     const event = makeEvent({
       startTime: new Date(2026, 0, 15, 9, 0).getTime(),
       endTime: new Date(2026, 0, 15, 11, 0).getTime(),
@@ -110,9 +110,9 @@ describe('computeYearDailyGrid', () => {
       categoryId: 'accent',
     })
     const days = computeYearDailyGrid([event], categories, 2026)
-    // Jan 15 (index 14): 22:00�?0:00 = 2h
+    // Jan 15 (index 14): 22:00�?0:00 = 2h
     expect(days[14].byCategory['accent']).toBeCloseTo(2, 1)
-    // Jan 16 (index 15): 00:00�?2:00 = 2h
+    // Jan 16 (index 15): 00:00�?2:00 = 2h
     expect(days[15].byCategory['accent']).toBeCloseTo(2, 1)
   })
 
@@ -143,12 +143,17 @@ describe('computeYearDailyGrid', () => {
       categoryId: 'sage',
     })
     const days = computeYearDailyGrid([e1, e2], categories, 2026)
-    expect(days[14].byCategory['accent']).toBeCloseTo(2, 1)
-    expect(days[14].byCategory['sage']).toBeCloseTo(2, 1)
+    expect(days[14].byCategory.accent).toBeCloseTo(1.5)
+    expect(days[14].byCategory.sage).toBeCloseTo(1.5)
+    const now = new Date(2026, 1, 1).getTime()
+    const { grid } = buildHeatmapGrid(days, 'accent', 2026, now)
+    const jan15 = grid.flat().find((cell) => cell?.date.getTime() === new Date(2026, 0, 15).getTime())
+    expect(jan15?.hours).toBeCloseTo(1.5)
+    expect(jan15?.ratio).toBeCloseTo(1.5 / (20 / 7))
   })
 })
 
-// ┢�┢� getIntensityLevel ┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�
+// ┢�┢� getIntensityLevel ┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�
 
 describe('getIntensityLevel', () => {
   it('returns 0 for ratio <= 0', () => {
@@ -178,7 +183,7 @@ describe('getIntensityLevel', () => {
   })
 })
 
-// ┢�┢� computeDailyStreak ┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�
+// ┢�┢� computeDailyStreak ┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�
 
 describe('computeDailyStreak', () => {
   function makeDaysWithStreak(data: Array<{ accent: number }>): DayCell[] {
@@ -227,7 +232,7 @@ describe('computeDailyStreak', () => {
   })
 })
 
-// ┢�┢� buildHeatmapGrid ┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�
+// ┢�┢� buildHeatmapGrid ┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�
 
 describe('buildHeatmapGrid', () => {
   function emptyDay(): DayCell {
@@ -262,7 +267,7 @@ describe('buildHeatmapGrid', () => {
 
   it('marks future dates', () => {
     const days = make365Days()
-    const now = new Date(2026, 0, 15).getTime() // Jan 15 �?most of the year is future
+    const now = new Date(2026, 0, 15).getTime() // Jan 15 �?most of the year is future
     const { grid } = buildHeatmapGrid(days, 'accent', 2026, now)
     const allCells = grid.flat().filter((c): c is NonNullable<typeof c> => c !== null)
     const futureCells = allCells.filter((c) => c.isFuture)
@@ -290,7 +295,7 @@ describe('buildHeatmapGrid', () => {
   })
 })
 
-// ┢�┢� computeStats ┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�
+// ┢�┢� computeStats ┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�
 
 describe('computeStats', () => {
   function emptyDay(): DayCell {
@@ -337,7 +342,7 @@ describe('computeStats', () => {
   })
 })
 
-// ┢�┢� Component tests ┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�
+// ┢�┢� Component tests ┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�
 
 describe('YearHeatmap component', () => {
   it('renders without crashing with empty data', async () => {

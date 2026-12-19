@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Search } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { fireAndForget } from '@/lib/fireAndForget'
@@ -58,6 +58,7 @@ interface Command {
 
 export function CommandPalette() {
   const navigate = useNavigate()
+  const location = useLocation()
   const setCommandPaletteOpen = useUIStore((s) => s.setCommandPaletteOpen)
   const setTheme = useAppSettingsStore((s) => s.setTheme)
   const settings = useAppSettingsStore((s) => s.settings)
@@ -94,6 +95,17 @@ export function CommandPalette() {
       shortcut: shortcutDisplay.goToThisWeek,
       invoke: () => { fireAndForget(Promise.resolve(navigate('/')), '前往本周'); close() },
     },
+    {
+      id: 'day-recall',
+      label: settings.language === 'zh' ? '一句话补记' : 'Recall a day',
+      shortcut: '',
+      invoke: () => {
+        const params = new URLSearchParams(location.pathname === '/week' ? location.search : '')
+        params.set('recall', '1')
+        fireAndForget(Promise.resolve(navigate({ pathname: '/week', search: params.toString() }, { replace: location.pathname === '/week' })), '打开补记')
+        close()
+      },
+    },
     // 域跳转命令由 registry 生成：关闭插件后对应命令自动消失
     ...collectDomains(settings.enabledPlugins ?? {}).map(({ domain }) => ({
       id: `domain-${domain.id}`,
@@ -117,7 +129,7 @@ export function CommandPalette() {
         close()
       },
     },
-  ], [navigate, close, setTheme, settings.theme, settings.enabledPlugins, settings.language, shortcutDisplay])
+  ], [navigate, location, close, setTheme, settings.theme, settings.enabledPlugins, settings.language, shortcutDisplay])
 
   // Filter commands based on query
   const matchedCommands = useMemo(() => {

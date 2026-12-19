@@ -4,7 +4,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { isTauriDesktop } from '@/lib/platform'
 
 const BTN_BASE =
-  'w-8 h-8 flex items-center justify-center rounded-md text-text-tertiary transition-colors duration-200 cursor-pointer'
+  'w-8 h-8 flex items-center justify-center rounded-lg text-text-tertiary transition-colors cursor-pointer'
 
 interface WindowControlsProps {
   /**
@@ -31,14 +31,20 @@ export function WindowControls({ fullscreenToggle = false }: WindowControlsProps
     if (!isTauriDesktop()) return
     const win = getCurrentWindow()
     let unlisten: (() => void) | undefined
+    let disposed = false
     const sync = () => {
-      win.isMaximized().then(setMaximized).catch(() => {})
-      win.isFullscreen().then(setFullscreen).catch(() => {})
+      win.isMaximized().then((value) => { if (!disposed) setMaximized(value) }).catch(() => {})
+      win.isFullscreen().then((value) => { if (!disposed) setFullscreen(value) }).catch(() => {})
     }
     sync()
-    // 全屏切换不一定触发 resize 之外的窗口事件，两者都监听
-    win.onResized(sync).then((u) => { unlisten = u }).catch(() => {})
-    return () => unlisten?.()
+    win.onResized(sync).then((unsubscribe) => {
+      if (disposed) unsubscribe()
+      else unlisten = unsubscribe
+    }).catch(() => {})
+    return () => {
+      disposed = true
+      unlisten?.()
+    }
   }, [])
 
   if (!isTauriDesktop()) return null
@@ -68,7 +74,12 @@ export function WindowControls({ fullscreenToggle = false }: WindowControlsProps
       </button>
       <button
         type="button"
-        onClick={() => { win.toggleMaximize().catch(() => {}) }}
+        onClick={() => {
+          void win.toggleMaximize()
+            .then(() => win.isMaximized())
+            .then(setMaximized)
+            .catch((error: unknown) => console.error('[WindowControls] 切换最大化失败', error))
+        }}
         className={`${BTN_BASE} hover:text-text-primary hover:bg-surface-hover`}
         aria-label={maximized ? '还原' : '最大化'}
       >
@@ -79,10 +90,10 @@ export function WindowControls({ fullscreenToggle = false }: WindowControlsProps
       <button
         type="button"
         onClick={() => { win.close().catch(() => {}) }}
-        className={`${BTN_BASE} hover:text-white hover:bg-[var(--color-bg-danger-solid)] active:text-white active:bg-[var(--color-bg-danger-solid-press)]`}
+        className={`${BTN_BASE} window-close-button duration-75`}
         aria-label="关闭"
       >
-        <X size={16} strokeWidth={1.75} />
+        <X size={16} strokeWidth={2} />
       </button>
     </div>
   )

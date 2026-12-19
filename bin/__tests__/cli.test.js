@@ -153,22 +153,36 @@ test('events query includes cross-day overlaps and excludes half-open endpoints 
   assert.deepEqual((await run(['events', ...range, 'category=blue', 'project=p1'])).data.items.map((row) => row.id), ['morning', 'overnight'])
 })
 
-test('stats clips each event to the requested day and sums concurrent event minutes separately', async () => {
+test('stats clips each event to the requested day and shares concurrent minutes equally', async () => {
   const result = await run(['stats', ...range])
   assert.equal(result.data.eventCount, 3)
-  assert.equal(result.data.durationMs, 6300000)
-  assert.equal(result.data.minutes, 105)
-  assert.equal(result.data.overlapPolicy, 'sum-each-event')
+  assert.equal(result.data.durationMs, 5400000)
+  assert.equal(result.data.minutes, 90)
+  assert.equal(result.data.overlapPolicy, 'split-equally')
   assert.deepEqual(result.data.groups, [
-    { id: 'blue', name: '学习', eventCount: 2, durationMs: 4500000, minutes: 75 },
+    { id: 'blue', name: '学习', eventCount: 2, durationMs: 3600000, minutes: 60 },
     { id: 'red', name: '生活', eventCount: 1, durationMs: 1800000, minutes: 30 },
   ])
   const project = await run(['stats', ...range, 'group=project', 'project=p1'])
-  assert.equal(project.data.minutes, 75)
+  assert.equal(project.data.minutes, 60)
   assert.equal(project.data.groups[0].name, '阅读计划')
   const empty = await run(['stats', ...range, 'query=不存在'])
   assert.equal(empty.data.minutes, 0)
   assert.deepEqual(empty.data.groups, [])
+})
+
+test('two parallel events from 22:00 until midnight split evenly before filters', async () => {
+  const data = tables()
+  const start = '2026-11-02T22:00:00Z'
+  data.events = [event('A', start, to), event('B', start, to, { categoryId: 'red', projectId: 'p2' })]
+  const stats = (await run(['stats', ...range], data)).data
+  assert.equal(stats.minutes, 120)
+  assert.deepEqual(stats.groups.map(g => g.minutes), [60, 60])
+  const context = (await run(['context', ...range, 'project=p1'], data)).data
+  assert.equal(context.summary.minutes, 60)
+  assert.equal(context.events.total, 1)
+  assert.equal(context.events.items[0].startTime, ms(start))
+  assert.equal(context.events.items[0].endTime, ms(to))
 })
 
 test('pagination reports full totals, bounded pages, exhaustion and selected fields', async () => {
@@ -218,7 +232,7 @@ test('projects, categories and todos filter active rows and preserve sort order'
 
 test('context retains full clipped summary while independently paginating events and open todos', async () => {
   const result = await run(['context', ...range, 'limit=1', 'offset=1'])
-  assert.equal(result.data.summary.minutes, 105)
+  assert.equal(result.data.summary.minutes, 90)
   assert.equal(result.data.summary.eventCount, 3)
   assert.deepEqual(result.data.events.items.map((row) => row.id), ['morning'])
   assert.equal(result.data.events.total, 3)
@@ -278,10 +292,10 @@ test('process reads temporary v3 snapshots with both option syntaxes and clips c
   assert.equal(one.source.path, resolve(path))
   assert.equal(one.source.exportedAt, exportedAt)
   const stats = success(processCli(['stats', ...range], dir, { CAILENS_SOURCE: path }))
-  assert.equal(stats.data.minutes, 105)
+  assert.equal(stats.data.minutes, 90)
   const context = success(processCli(['context', `source=${path}`, ...range, 'limit=1'], dir))
   assert.equal(context.data.openTodos.total, 2)
-  assert.equal(context.data.summary.minutes, 105)
+  assert.equal(context.data.summary.minutes, 90)
 })
 
 test('process distinguishes argument, missing record/table, and source failures using exit codes and stderr', async (t) => {

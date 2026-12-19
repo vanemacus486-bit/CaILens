@@ -80,6 +80,7 @@ describe('FloatingEventCard', () => {
     fireEvent.click(screen.getByRole('button', { name: '记录吃了什么' }))
 
     expect(screen.getByPlaceholderText('牛肉面 鸡蛋…')).toBeTruthy()
+    expect(screen.getByRole('dialog').querySelector('[data-scene="meal"]')).toBeTruthy()
     expect(screen.getByRole('button', { name: '切换餐次' })).toBeTruthy()
     expect(screen.queryAllByTitle(/Alt\+[1-6]/)).toHaveLength(0)
     expect(screen.getByRole('button', { name: '记下' })).toBeTruthy()
@@ -516,6 +517,28 @@ describe('FloatingEventCard', () => {
     const card = document.querySelector('[data-skin="paper"]') as HTMLElement
     expect(card).toBeTruthy()
     expect(card.className).not.toMatch(/\brounded-xl\b/)
+  })
+
+  it('普通与卫生插画原位切换，保留标题输入', () => {
+    renderCard()
+    const card = screen.getByRole('dialog')
+    const scene = card.querySelector('[data-scene="note"]')
+    const input = screen.getByPlaceholderText('这段时间在做什么？')
+    input.focus()
+    fireEvent.change(input, { target: { value: '洗澡' } })
+    expect(scene).toHaveAttribute('data-scene', 'hygiene')
+    expect(input).toHaveFocus()
+  })
+
+  it('睡眠插画使用紧凑尺寸，读数可展开具名时间输入', () => {
+    renderCard({ defaultColor: 'stone' })
+    const card = screen.getByRole('dialog')
+    expect(card.querySelector('[data-scene="sleep"]')).toHaveAttribute('data-compact', 'true')
+    const readout = screen.getByRole('button', { name: /入睡 .*醒来/ })
+    fireEvent.click(readout)
+    expect(readout).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByLabelText('入睡')).toHaveAttribute('type', 'time')
+    expect(screen.getByLabelText('醒来')).toHaveAttribute('type', 'time')
   })
 
   it('头部时间不做成胶囊，分类名是纯文字', () => {

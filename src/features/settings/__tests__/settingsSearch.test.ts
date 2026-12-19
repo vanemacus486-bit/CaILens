@@ -72,6 +72,16 @@ describe('searchSettings — 中英文与跨页', () => {
     expect(anchors('GPU')).toContain('about-hardware-acceleration')
   })
 
+  it('可按端点、密钥和今日整理搜索 AI 设置', () => {
+    expect(anchors('Base URL')).toContain('ai-base-url')
+    expect(anchors('密钥')).toContain('ai-key')
+    expect(anchors('OpenRouter')).toContain('ai-provider')
+    expect(anchors('额外表达要求')).toContain('ai-summary-preferences')
+    expect(searchSettings('今日整理', INDEX)).toContainEqual(
+      expect.objectContaining({ anchor: 'ai-auto-summary', tab: 'ai' }),
+    )
+  })
+
   it('模糊输入也能命中', () => {
     expect(anchors('lng')).toContain('about-language')
   })

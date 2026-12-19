@@ -2,7 +2,11 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { useEventStore } from '@/stores/eventStore'
 
-type UndoPayload = { eventId: string; title: string }
+type UndoPayload = { eventId: string; title: string } | { message: string; action: string; undo: () => Promise<void> }
+
+export function showBatchUndo(message: string, action: string, undo: () => Promise<void>): void {
+  listener?.({ message, action, undo })
+}
 type Listener = (payload: UndoPayload) => void
 let listener: Listener | null = null
 
@@ -28,7 +32,7 @@ export function SnackbarHost() {
     listener = (p: UndoPayload) => {
       if (timerRef.current) clearTimeout(timerRef.current)
       setPayload(p)
-      timerRef.current = setTimeout(() => setPayload(null), 6000)
+      timerRef.current = setTimeout(() => setPayload(null), 'undo' in p ? 12000 : 6000)
     }
     errorListener = (msg: string) => {
       if (errorTimerRef.current) clearTimeout(errorTimerRef.current)
@@ -47,10 +51,10 @@ export function SnackbarHost() {
   const undo = useCallback(async () => {
     if (!payload) return
     if (timerRef.current) clearTimeout(timerRef.current)
-    const { eventId } = payload
     setPayload(null)
     try {
-      await useEventStore.getState().restoreEvent(eventId)
+      if ('undo' in payload) await payload.undo()
+      else await useEventStore.getState().restoreEvent(payload.eventId)
     } catch (err) {
       showErrorSnackbar(err instanceof Error ? err.message : '撤销失败')
     }
@@ -77,13 +81,13 @@ export function SnackbarHost() {
           role="alert"
           className="flex items-center gap-3 bg-surface-raised border border-border-subtle rounded-sm shadow-lg px-4 py-2.5 font-sans text-sm text-text-primary"
         >
-          <span className="truncate max-w-[16rem]">{`已删除「${payload.title}」`}</span>
+          <span className="truncate max-w-[16rem]">{'message' in payload ? payload.message : `已删除「${payload.title}」`}</span>
           <span className="text-text-tertiary">·</span>
           <button
             onClick={undo}
             className="font-medium text-accent hover:text-accent-hover transition-colors duration-200 cursor-pointer"
           >
-            {'撤销'}
+            {'action' in payload ? payload.action : '撤销'}
           </button>
         </div>
       )}

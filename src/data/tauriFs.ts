@@ -93,9 +93,41 @@ export async function readDirRecursive(path: string): Promise<FileEntry[]> {
   return _tauriInvoke!('read_dir_recursive', { path })
 }
 
-export async function readDirWithContent(path: string): Promise<FileEntryWithContent[]> {
+export async function readDirWithContent(path: string, startup = false): Promise<FileEntryWithContent[]> {
   await ensureTauri()
-  return _tauriInvoke!('read_dir_with_content', { path })
+  return _tauriInvoke!('read_dir_with_content', startup ? { path, startup } : { path })
+}
+
+/**
+ * 只列文件路径(不读内容)。后台分阶段补全历史事件时用来替代一次性大扫描:
+ * 先拿到清单,再把读取切成小批,每批之间让出主线程。
+ */
+export async function listDirFiles(path: string): Promise<FileEntry[]> {
+  await ensureTauri()
+  return _tauriInvoke!('list_dir_files', { path })
+}
+
+/** 读取指定路径列表的文件内容(路径来自 listDirFiles)。 */
+export async function readFiles(paths: string[]): Promise<FileEntryWithContent[]> {
+  await ensureTauri()
+  return _tauriInvoke!('read_files', { paths })
+}
+
+/**
+ * 只读事件文件名日期落在 [from, to) 的文件(事件文件以起始日 YYYY-MM-DD 命名)。
+ * 启动首屏用它只取当周窗口(startup=true 时复用 Rust 侧窗口创建期间开始的预热扫描)。
+ */
+export async function readEventFilesInRange(
+  path: string,
+  from: string,
+  to: string,
+  startup = false,
+): Promise<FileEntryWithContent[]> {
+  await ensureTauri()
+  return _tauriInvoke!(
+    'read_event_files_in_range',
+    startup ? { path, from, to, startup } : { path, from, to },
+  )
 }
 
 export async function readTextFile(path: string): Promise<string> {

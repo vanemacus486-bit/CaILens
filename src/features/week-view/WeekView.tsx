@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { getISOWeek } from 'date-fns'
 import { addWeeks, getWeekDays, isEventOnDay, formatISODate, parseISODate, getWeekStart, snapToHourStart } from '@/domain/time'
@@ -25,6 +25,8 @@ import { saveSession, useScrollSave, useScrollRestore } from '@/hooks/useSession
 import type { CardState } from './types'
 import { computeWeekDensity } from '@/domain/weekDensity'
 
+const DayRecall = lazy(() => import('@/features/day-recall/DayRecall'))
+const DailySummary = lazy(() => import('@/features/daily-summary/DailySummaryDialog'))
 const EMPTY: CalendarEvent[] = []
 
 export function WeekView() {
@@ -39,6 +41,7 @@ export function WeekView() {
   const allEvents          = useEventStore((s) => s.allEvents)
   const isLoading          = useEventStore((s) => s.isLoading)
   const loadError          = useEventStore((s) => s.loadError)
+  const historyProgress    = useEventStore((s) => s.historyProgress)
   const loadWeek           = useEventStore((s) => s.loadWeek)
   const loadAllEvents      = useEventStore((s) => s.loadAllEvents)
   const createEvent        = useEventStore((s) => s.createEvent)
@@ -173,11 +176,14 @@ export function WeekView() {
   // Handle ?openEvent=<id> from search navigation
   useEffect(() => {
     const openEventId = searchParams.get('openEvent')
-    if (!openEventId || events.length === 0 || loadedWeekStart !== weekStart.getTime()) return
+    if (!openEventId || loadedWeekStart !== weekStart.getTime()) return
     if (handledOpenEventRef.current === openEventId) return
+
+    // An event filed under an older date can appear when the history load finishes.
+    const event = events.find((e) => e.id === openEventId)
+    if (!event && historyProgress !== null) return
     handledOpenEventRef.current = openEventId
 
-    const event = events.find((e) => e.id === openEventId)
     if (!event) {
       setSearchParams((prev) => {
         const next = new URLSearchParams(prev)
@@ -201,7 +207,7 @@ export function WeekView() {
         return next
       }, { replace: true })
     })
-  }, [events, loadedWeekStart, weekStart, searchParams, setSearchParams])
+  }, [events, historyProgress, loadedWeekStart, weekStart, searchParams, setSearchParams])
   useEffect(() => () => { if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current) }, [])
 
   // Auto-close cards if the active event is no longer in the store
@@ -387,6 +393,47 @@ export function WeekView() {
   return (
     <>
 
+      {searchParams.has('summary') && !searchParams.has('recall') && (
+        <Suspense fallback={<div role="status" className="fixed inset-0 z-50 grid place-items-center bg-black/10"><Loader2 className="animate-spin" aria-label={language === 'zh' ? '正在打开整理' : 'Loading summary'} /></div>}>
+          <DailySummary
+            en={language !== 'zh'}
+            selectedDay={searchParams.get('summary')}
+            onClose={() => setSearchParams(previous => {
+              const next = new URLSearchParams(previous)
+              next.delete('summary')
+              return next
+            }, { replace: true })}
+            onRecall={(date) => setSearchParams(previous => {
+              const next = new URLSearchParams(previous)
+              next.delete('summary')
+              next.set('highlight', date)
+              next.set('recall', '1')
+              return next
+            }, { replace: true })}
+          />
+        </Suspense>
+      )}
+      {searchParams.has('recall') && (
+        <Suspense fallback={<div role="status" className="fixed inset-0 z-50 grid place-items-center bg-black/10"><Loader2 className="animate-spin" aria-label={language === 'zh' ? '正在打开补记' : 'Loading'} /></div>}>
+          <DayRecall
+            en={language !== 'zh'}
+            selectedDay={searchParams.get('highlight')}
+            anchor={searchParams.get(viewMode === 'month' ? 'date' : 'week')}
+            month={viewMode === 'month'}
+            onClose={(savedDay) => {
+              const next = new URLSearchParams(searchParams)
+              next.delete('recall')
+              if (savedDay) {
+                next.delete('view')
+                next.delete('date')
+                next.set('week', formatISODate(getWeekStart(parseISODate(savedDay), 1)))
+                next.set('highlight', savedDay)
+              }
+              setSearchParams(next, { replace: true })
+            }}
+          />
+        </Suspense>
+      )}
       <div className="flex-1 flex min-w-0 min-h-0">
       <div className="week-canvas week-canvas--calendar flex-1 flex flex-col min-w-0 overflow-hidden bg-surface-raised border border-border-subtle rounded-2xl m-3" data-density={weekDensity.mode}>
         {viewMode === 'month' ? (

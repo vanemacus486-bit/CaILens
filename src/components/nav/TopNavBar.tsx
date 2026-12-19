@@ -20,7 +20,7 @@ export function TopNavBar() {
   return (
     <div
       className={`nav-bar flex h-[52px] flex-shrink-0 items-center px-6${inPluginDomain ? ' max-md:h-[100px] max-md:flex-col max-md:px-3 max-md:py-1' : ''}`}
-      data-tauri-drag-region
+      data-tauri-drag-region="deep"
     >
       {inPluginDomain && (
         <div className="stats-pills-scroll scrollbar-hide ml-0 flex-shrink-0 md:ml-5 max-md:order-2 max-md:w-full max-md:overflow-x-auto max-md:overscroll-x-contain">
@@ -28,7 +28,7 @@ export function TopNavBar() {
         </div>
       )}
 
-      <div className={`flex-1${inPluginDomain ? ' max-md:hidden' : ''}`} data-tauri-drag-region />
+      <div className={`flex-1 self-stretch${inPluginDomain ? ' max-md:hidden' : ''}`} data-tauri-drag-region />
 
       <div className={`flex flex-shrink-0 items-center gap-2${inPluginDomain ? ' max-md:order-1 max-md:h-11 max-md:w-full max-md:justify-end' : ''}`}>
         <SlideSegmented items={navItems} value={activeMode} onChange={handleModeChange} shareKey="domain" shortcuts={shortcutHints} />

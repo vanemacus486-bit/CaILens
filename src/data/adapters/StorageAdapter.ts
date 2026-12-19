@@ -48,7 +48,10 @@ export interface StorageTable<T extends { id: string }> {
 }
 
 export interface StorageAdapter {
-  events: StorageTable<CalendarEvent>
+  events: StorageTable<CalendarEvent> & {
+    ensureComplete?(): Promise<void>
+    readRangeCandidates?(start: number, end: number): Promise<void>
+  }
   categories: StorageTable<Category>
   settings: StorageTable<AppSettings>
   weeklyEstimates: StorageTable<WeeklyEstimate>

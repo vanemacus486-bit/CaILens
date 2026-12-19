@@ -96,6 +96,30 @@ describe('isLoading lifecycle', () => {
     expect(s.isLoading).toBe(false)
   })
 
+  it('首屏候选允许部分索引且不写缓存，后续导航重新要求完整读取', async () => {
+    const candidate = makeEvent('candidate')
+    const added = makeEvent('added-later')
+    mocks.getByTimeRange.mockResolvedValueOnce([candidate])
+    await useEventStore.getState().loadWeek(WEEK_1, { allowPartial: true })
+
+    expect(mocks.getByTimeRange).toHaveBeenLastCalledWith(
+      expect.any(Number), expect.any(Number), { allowPartial: true },
+    )
+    expect(useEventStore.getState().events).toEqual([candidate])
+
+    mocks.getByTimeRange.mockResolvedValueOnce([candidate, added])
+    await useEventStore.getState().loadWeek(WEEK_1)
+    expect(mocks.getByTimeRange).toHaveBeenCalledTimes(2)
+    expect(mocks.getByTimeRange).toHaveBeenLastCalledWith(
+      expect.any(Number), expect.any(Number), { allowPartial: false },
+    )
+    expect(useEventStore.getState().events).toEqual([candidate, added])
+
+    // 完整结果才进入缓存
+    await useEventStore.getState().loadWeek(WEEK_1)
+    expect(mocks.getByTimeRange).toHaveBeenCalledTimes(2)
+  })
+
   it('加载失败记录 loadError，随后一次成功要把它清掉', async () => {
     mocks.getByTimeRange.mockRejectedValueOnce(new Error('boom'))
     await useEventStore.getState().loadWeek(WEEK_1)

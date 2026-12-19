@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react'
-import { Utensils, X } from 'lucide-react'
+import { ChevronDown, Utensils, X } from 'lucide-react'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
-import { cn } from '@/lib/utils'
+import { JournalScene } from '@/components/ui/JournalScene'
+import './FloatingEventCard.css'
 import { useCategoryStore } from '@/stores/categoryStore'
 import { getEventRepo } from '@/data/getRepositories'
 import { classifyEvent } from '@/domain/icsImport'
@@ -14,6 +15,7 @@ import { getDayStart } from '@/domain/time'
 import { computeSleepDefaultSpan } from '@/domain/sleepSpan'
 import type { SleepAnchorRole } from '@/domain/sleepSpan'
 import { useAppSettingsStore } from '@/stores/settingsStore'
+import { useMediaQuery } from '@/hooks/useMediaQuery'
 import type { AutocompleteSuggestion } from './AutocompleteDropdown'
 import { CardInput } from './CardInput'
 import type { WeeklyRepeatRule } from '@/domain/event'
@@ -161,6 +163,7 @@ export function FloatingEventCard({
   const categories = useCategoryStore((s) => s.categories)
   const hygieneActivities = useAppSettingsStore((s) => s.settings.hygieneActivities) ?? DEFAULT_HYGIENE_ACTIVITIES
   const isEditing = !!editingEvent
+  const narrow = useMediaQuery('(max-width: 720px)')
   const en = useAppSettingsStore(s => s.settings.language) === 'en'
   const [draftNow] = useState(() => Date.now())
   const [repeat, setRepeat] = useState<WeeklyRepeatRule | undefined>()
@@ -638,6 +641,82 @@ export function FloatingEventCard({
     }
   })()
 
+  function renderHeader(categoryName: string) {
+    return (
+      <div data-card-head="paper" className="quick-log-head">
+        <button type="button" onClick={() => setShowTimeEdit((expanded) => !expanded)} aria-expanded={showTimeEdit} className="quick-log-time-toggle">
+          <span className="quick-log-category-dot" aria-hidden="true" />
+          <span>{headerTime}</span>
+          {mode !== 'sleep' && durationMin > 0 && <small>{formatDuration(durationMin)}</small>}
+          <ChevronDown size={12} aria-hidden="true" />
+        </button>
+        <span data-card-cat="paper" className="quick-log-category" title={categoryName}>{categoryName}</span>
+        <button type="button" onClick={onClose} className="quick-log-close" aria-label="关闭">
+          <X size={15} aria-hidden="true" />
+        </button>
+      </div>
+    )
+  }
+
+  function renderTimeEditor() {
+    if (!showTimeEdit) return null
+    const isSleep = mode === 'sleep'
+    return (
+      <div data-card-time="paper" className="quick-log-time-editor">
+        <div className="quick-log-clock-fields">
+          <label>
+            {isSleep ? '入睡' : '开始'}
+            <input
+              type="time"
+              value={startStr}
+              onChange={(event) => { setStartStr(event.target.value); setTimeTouched(true); setError(null) }}
+            />
+          </label>
+          {isSleep ? <span>{crossDay ? '次日' : '当天'}</span> : (
+            <button
+              type="button"
+              aria-pressed={crossDay}
+              onClick={() => { setCrossDay(!crossDay); setTimeTouched(true); setError(null) }}
+              title="次日"
+            >
+              次日
+            </button>
+          )}
+          <label>
+            {isSleep ? '醒来' : '结束'}
+            <input
+              type="time"
+              value={endStr}
+              onChange={(event) => { setEndStr(event.target.value); setTimeTouched(true); setError(null) }}
+            />
+          </label>
+        </div>
+        {mode !== 'meal-food' && (
+          <div className="quick-log-options">
+            {[15, 30, 60, 120].map((minutes) => (
+              <button key={minutes} type="button" onClick={() => applyDuration(minutes)} aria-pressed={durationMin === minutes}>
+                {formatDuration(minutes)}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  function renderActions() {
+    return (
+      <div className="quick-log-actions">
+        {isEditing && (
+          <button type="button" disabled={saving} onClick={handleDelete} className="quick-log-delete">删除</button>
+        )}
+        <button type="button" disabled={saving} onClick={() => { void handleSave() }} className="quick-log-submit font-serif">
+          {isEditing ? '保存' : mode === 'meal-food' ? '记下' : '记录'}
+        </button>
+      </div>
+    )
+  }
+
   // ── Sleep mode ───────────────────────────────────────
 
   function renderSleepMode() {
@@ -657,17 +736,6 @@ export function FloatingEventCard({
         : durationMin < 60
           ? `${durationMin}m`
           : `${Math.floor(durationMin / 60)}h${String(durationMin % 60).padStart(2, '0')}m`
-
-    const heroCaption =
-      sleepType === 'nap'
-        ? '小睡一会儿'
-        : sleepType === 'insomnia'
-          ? '躺着没睡着'
-          : durationMin >= 7 * 60
-            ? '这一觉睡够了'
-            : durationMin > 0
-              ? '睡得有点少'
-              : '还没填时间'
 
     // 微调：只动醒来时刻，跨天由「入睡 > 醒来」自动判定
     function nudgeSleep(deltaMin: number) {
@@ -724,108 +792,39 @@ export function FloatingEventCard({
         const onUp = () => {
           window.removeEventListener('pointermove', onMove)
           window.removeEventListener('pointerup', onUp)
+          window.removeEventListener('pointercancel', onUp)
         }
         window.addEventListener('pointermove', onMove)
         window.addEventListener('pointerup', onUp)
+        window.addEventListener('pointercancel', onUp)
       }
     }
 
     return (
       <>
-        {/* 纸头：与默认模式同构 */}
-        <div
-          data-card-head="paper"
-          className="flex items-baseline gap-2 border-b px-[15px] pb-[7px] pt-[9px]"
-          style={{ borderColor: 'var(--paper-card-rule)' }}
-        >
-          <button
-            type="button"
-            onClick={() => setShowTimeEdit(!showTimeEdit)}
-            className="inline-flex min-w-0 flex-1 items-baseline gap-2 text-left font-mono text-[10.5px] tracking-[0.01em] transition-opacity duration-150 hover:opacity-70"
-            style={{ color: 'var(--paper-card-ink)' }}
-          >
-            <span
-              className="inline-block h-[5px] w-[5px] flex-shrink-0"
-              style={{ backgroundColor: catColor, borderRadius: '50%' }}
-            />
-            <span className="truncate">{headerTime}</span>
-            {durationMin > 0 && (
-              <span className="flex-shrink-0 text-[9px]" style={{ color: 'var(--paper-card-ink-3)' }}>
-                {formatDuration(durationMin)}
-              </span>
-            )}
-          </button>
-          <span
-            data-card-cat="paper"
-            className="max-w-[86px] truncate font-serif text-[9.5px] tracking-[0.04em]"
-            style={{ color: 'var(--paper-card-accent)' }}
-          >
-            睡眠
-          </span>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full transition-colors duration-150 hover:opacity-60"
-            style={{ color: 'var(--paper-card-ink-3)' }}
-            aria-label="关闭"
-          >
-            <X size={14} />
-          </button>
-        </div>
-
-        <div className="px-[15px] pb-1 pt-[10px]">
-          {/* 主数字：这一觉的时长 */}
-          <div className="relative py-4 text-center">
-            {/* Zzz 漂浮：沿用 index.css 里 EventDetailCard 那套 sleep-zzz，
-                自带 prefers-reduced-motion 保护，纯装饰故 aria-hidden */}
-            <span
-              aria-hidden="true"
-              className="animate-sleep-zzz pointer-events-none absolute select-none"
-              style={{ left: 'calc(50% + 50px)', top: 20, fontFamily: 'var(--font-display)', fontSize: 11, color: 'var(--paper-card-ink-4)', animationDelay: '0s' }}
-            >
-              z
-            </span>
-            <span
-              aria-hidden="true"
-              className="animate-sleep-zzz pointer-events-none absolute select-none"
-              style={{ left: 'calc(50% + 62px)', top: 10, fontFamily: 'var(--font-display)', fontSize: 14, color: 'var(--paper-card-ink-4)', animationDelay: '0.9s' }}
-            >
-              z
-            </span>
-            <span
-              aria-hidden="true"
-              className="animate-sleep-zzz pointer-events-none absolute select-none"
-              style={{ left: 'calc(50% + 76px)', top: 2, fontFamily: 'var(--font-display)', fontSize: 17, color: 'var(--paper-card-ink-4)', animationDelay: '1.8s' }}
-            >
-              Z
-            </span>
-            <div
-              className="font-mono text-[34px] leading-none tracking-[-0.02em]"
-              style={{ color: 'var(--paper-card-ink)' }}
-            >
-              {heroDuration}
+        {renderHeader('睡眠')}
+        <div className="quick-log-body">
+          <div className="quick-log-sleep-hero">
+            <div>
+              <div className="quick-log-meta">睡眠时长</div>
+              <div className="quick-log-duration">{heroDuration}</div>
             </div>
-            <div
-              className="mt-2 font-serif text-[10.5px] tracking-[0.04em]"
-              style={{ color: 'var(--paper-card-ink-3)' }}
-            >
-              {heroCaption}
-            </div>
+            <div className="quick-log-sleep-scene"><JournalScene scene="sleep" compact /></div>
           </div>
 
-          {/* 时间横轴：拖两个圆点直接定区间 */}
-          <div className="pb-4">
-            <div
-              className="mb-2 flex items-baseline justify-between font-mono text-[9px] tracking-[0.06em]"
-              style={{ color: 'var(--paper-card-ink-3)' }}
+          <div className="quick-log-sleep-time">
+            <button
+              type="button"
+              className="quick-log-sleep-readout"
+              onClick={() => setShowTimeEdit((expanded) => !expanded)}
+              aria-expanded={showTimeEdit}
             >
               <span>入睡 {startStr}</span>
-              <span>
-                醒来 {endStr}
-                {crossDay ? ' · 次日' : ''}
-              </span>
-            </div>
+              <ChevronDown size={12} aria-hidden="true" />
+              <span>醒来 {endStr}{crossDay ? ' · 次日' : ''}</span>
+            </button>
 
+            {renderTimeEditor()}
             <div ref={sleepBandRef} data-sleep-band="" className="relative mx-2 h-7 touch-none select-none">
               <div
                 className="absolute left-0 right-0 top-1/2 h-[2px] -translate-y-1/2 rounded-full"
@@ -847,6 +846,7 @@ export function FloatingEventCard({
                   key={which}
                   type="button"
                   onPointerDown={beginSleepDrag(which)}
+                  onClick={(event) => { if (event.detail === 0) setShowTimeEdit(true) }}
                   aria-label={`调整${which === 'start' ? '入睡' : '醒来'}时间，当前 ${clock}`}
                   className="absolute top-1/2 flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 cursor-grab items-center justify-center active:cursor-grabbing"
                   style={{ left: `${pct}%` }}
@@ -863,190 +863,52 @@ export function FloatingEventCard({
               ))}
             </div>
 
-            <div
-              className="mt-1 flex justify-between px-2 font-mono text-[8px] tracking-[0.06em]"
-              style={{ color: 'var(--paper-card-ink-4)' }}
-            >
+            <div className="quick-log-ticks" aria-hidden="true">
               {[0, 1, 2, 3, 4].map((i) => (
                 <span key={i}>{hourLabel(bandBaseTs + i * (bandSpanMs / 4))}</span>
               ))}
             </div>
           </div>
 
-          {/* 质量：五档刻度，好端在最左 */}
-          <div className="px-1 pb-3">
-            <div
-              className="relative mx-2 h-[2px] rounded-full"
-              style={{ backgroundColor: 'var(--paper-card-rule)' }}
-            >
-              {QUALITY_ORDER.map((q, i) => {
-                const active = quality === q
-                return (
-                  <button
-                    key={q}
-                    type="button"
-                    onClick={() => setQuality(active ? null : q)}
-                    aria-pressed={active}
-                    aria-label={QUALITY_LABELS[q]}
-                    className="absolute top-1/2 flex h-[22px] w-[22px] -translate-x-1/2 -translate-y-1/2 items-center justify-center transition-transform duration-200 hover:scale-110"
-                    style={{ left: `${(i / (QUALITY_ORDER.length - 1)) * 100}%` }}
-                  >
-                    <span
-                      className="block rounded-full transition-all duration-200"
-                      style={{
-                        width: active ? 11 : 4,
-                        height: active ? 11 : 4,
-                        backgroundColor: active ? 'var(--paper-card-bg)' : 'var(--paper-card-ink-4)',
-                        border: active ? '1.5px solid var(--paper-card-accent)' : 'none',
-                        boxShadow: active ? '0 0 0 3px var(--paper-card-bg)' : 'none',
-                      }}
-                    />
-                  </button>
-                )
-              })}
-            </div>
-            <div className="mt-3.5 flex justify-between px-1">
-              {QUALITY_ORDER.map((q) => {
-                const active = quality === q
-                return (
-                  <span
-                    key={q}
-                    className="font-serif text-[9.5px] tracking-[0.02em] transition-colors duration-200"
-                    style={{
-                      color: active ? 'var(--paper-card-ink)' : 'var(--paper-card-ink-4)',
-                      borderBottom: active
-                        ? '1px solid color-mix(in srgb, var(--paper-card-accent) 55%, transparent)'
-                        : '1px solid transparent',
-                      paddingBottom: active ? 2 : 0,
-                    }}
-                  >
-                    {QUALITY_LABELS[q]}
-                  </span>
-                )
-              })}
-            </div>
-          </div>
-
           {/* 微调：±15 / ±30 分钟 */}
-          <div
-            className="flex items-center justify-center gap-1 border-b pb-3"
-            style={{ borderColor: 'var(--paper-card-rule)' }}
-          >
+          <div className="quick-log-options quick-log-nudges">
             {([-30, -15, 15, 30] as const).map((min) => (
               <button
                 key={min}
                 type="button"
                 onClick={() => nudgeSleep(min)}
-                className="rounded-sm px-2.5 py-1 font-mono text-[9.5px] tracking-[0.03em] transition-colors duration-150 hover:opacity-70"
-                style={{ color: 'var(--paper-card-ink-3)' }}
+                title={`醒来时间 ${min > 0 ? '+' : ''}${min} 分钟`}
               >
                 {min > 0 ? `+${min}m` : `${min}m`}
               </button>
             ))}
           </div>
 
-          {/* 睡眠类型：居中的三个字，选中的加下划线 */}
-          <div className="flex justify-center gap-4 pt-3">
-            {SLEEP_TYPES.map((t) => {
-              const active = sleepType === t.key
-              return (
-                <button
-                  key={t.key}
-                  type="button"
-                  onClick={() => setSleepType(t.key)}
-                  aria-pressed={active}
-                  className="pb-1 font-serif text-[12px] tracking-[0.02em] transition-colors duration-150"
-                  style={{
-                    color: active ? 'var(--paper-card-ink)' : 'var(--paper-card-ink-3)',
-                    borderBottom: active ? '1px solid var(--paper-card-accent)' : '1px solid transparent',
-                  }}
-                >
-                  {t.label}
-                </button>
-              )
-            })}
+          <div className="quick-log-quality" role="group" aria-label="睡眠质量">
+            {QUALITY_ORDER.map((q) => (
+              <button key={q} type="button" onClick={() => setQuality(quality === q ? null : q)} aria-pressed={quality === q}>
+                <span aria-hidden="true" />
+                {QUALITY_LABELS[q]}
+              </button>
+            ))}
+          </div>
+
+          <div className="quick-log-options quick-log-sleep-types" role="group" aria-label="睡眠类型">
+            {SLEEP_TYPES.map((t) => (
+              <button key={t.key} type="button" onClick={() => setSleepType(t.key)} aria-pressed={sleepType === t.key}>
+                {t.label}
+              </button>
+            ))}
           </div>
         </div>
 
-        {/* 时间编辑：下划线 */}
-        {showTimeEdit && (
-          <div
-            className="mb-3 border-b px-[15px] pb-2.5 pt-3"
-            style={{ borderColor: 'var(--paper-card-rule)' }}
-            data-card-time="paper"
-          >
-            <div className="flex items-center gap-2">
-              <input
-                type="time"
-                value={startStr}
-                onChange={(e) => { setStartStr(e.target.value); setTimeTouched(true); setError(null) }}
-                className="flex-1 border-0 border-b bg-transparent px-0 py-1 font-mono text-[11px] outline-none"
-                style={{ borderColor: 'var(--paper-card-rule)', color: 'var(--paper-card-ink)' }}
-              />
-              {/* 跨天不用开关：醒来早于入睡即自动判为次日 */}
-              <span
-                className="flex-shrink-0 px-1 py-1 font-serif text-[10.5px] tracking-[0.02em]"
-                style={{ color: crossDay ? 'var(--paper-card-accent)' : 'var(--paper-card-ink-4)' }}
-                aria-hidden={!crossDay}
-              >
-                {crossDay ? '次日' : '当天'}
-              </span>
-              <input
-                type="time"
-                value={endStr}
-                onChange={(e) => { setEndStr(e.target.value); setTimeTouched(true); setError(null) }}
-                className="flex-1 border-0 border-b bg-transparent px-0 py-1 font-mono text-[11px] outline-none"
-                style={{ borderColor: 'var(--paper-card-rule)', color: 'var(--paper-card-ink)' }}
-              />
-            </div>
-            <div className="mt-2 flex gap-1">
-              {[15, 30, 60, 120].map((min) => (
-                <button
-                  key={min}
-                  type="button"
-                  onClick={() => applyDuration(min)}
-                  className="flex-1 py-1 font-mono text-[9px] tracking-[0.04em] transition-opacity duration-150 hover:opacity-70"
-                  style={{
-                    color: durationMin === min ? 'var(--paper-card-ink)' : 'var(--paper-card-ink-3)',
-                    borderBottom: durationMin === min ? '1px solid var(--paper-card-ink-3)' : '1px solid transparent',
-                  }}
-                >
-                  {min < 60 ? `${min}分` : `${min / 60}时`}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
         {(noSleepGap || error) && (
-          <p className="px-[15px] pt-1 font-serif text-[10.5px]" style={{ color: 'var(--color-text-danger)' }}>
+          <p className="quick-log-error" role="alert">
             {noSleepGap ? NO_SLEEP_GAP_MESSAGE : error}
           </p>
         )}
 
-        {/* 纸脚 */}
-        <div className="mt-2 flex items-center justify-end gap-2 px-[15px] pb-[11px] pt-[6px]">
-          {isEditing && (
-            <button
-              type="button"
-              disabled={saving}
-              onClick={handleDelete}
-              className="rounded-sm px-[11px] py-[5px] font-serif text-[11px] tracking-[0.02em] transition-opacity duration-150 hover:opacity-70"
-              style={{ color: 'var(--color-text-danger)' }}
-            >
-              删除
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => { void handleSave() }}
-            className="rounded-sm px-[11px] py-[5px] font-serif text-[11px] font-medium tracking-[0.02em] transition-[filter] duration-150 hover:brightness-110"
-            style={{ backgroundColor: 'var(--paper-card-accent)', color: 'var(--paper-card-bg)' }}
-          >
-            {isEditing ? '保存' : '记录'}
-          </button>
-        </div>
+        <div className="quick-log-footer">{renderActions()}</div>
       </>
     )
   }
@@ -1058,94 +920,12 @@ export function FloatingEventCard({
     const foodParts = parseFoodParts(parseMealEntry(title).foodTitle)
     return (
       <>
-        {/* 纸头 */}
-        <div
-          data-card-head="paper"
-          className="flex items-baseline gap-2 border-b px-[15px] pb-[7px] pt-[9px]"
-          style={{ borderColor: 'var(--paper-card-rule)' }}
-        >
-          <button
-            type="button"
-            onClick={() => setShowTimeEdit(!showTimeEdit)}
-            className="inline-flex min-w-0 flex-1 items-baseline gap-2 text-left font-mono text-[10.5px] tracking-[0.01em] transition-opacity duration-150 hover:opacity-70"
-            style={{ color: 'var(--paper-card-ink)' }}
-          >
-            <span
-              className="inline-block h-[5px] w-[5px] flex-shrink-0"
-              style={{ backgroundColor: 'var(--event-sand-fill)', borderRadius: '50%' }}
-            />
-            <span className="truncate">{headerTime}</span>
-            {durationMin > 0 && (
-              <span className="flex-shrink-0 text-[9px]" style={{ color: 'var(--paper-card-ink-3)' }}>
-                {formatDuration(durationMin)}
-              </span>
-            )}
-          </button>
-          <span
-            data-card-cat="paper"
-            className="max-w-[86px] truncate font-serif text-[9.5px] tracking-[0.04em]"
-            style={{ color: 'var(--event-sand-text)' }}
-          >
-            饮食
-          </span>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full transition-colors duration-150 hover:opacity-60"
-            style={{ color: 'var(--paper-card-ink-3)' }}
-            aria-label="关闭"
-          >
-            <X size={14} />
-          </button>
-        </div>
+        {renderHeader('饮食')}
 
-        {/* 时间编辑：下划线 */}
-        {showTimeEdit && (
-          <div
-            className="mb-2 border-b px-[15px] pb-2.5"
-            style={{ borderColor: 'var(--paper-card-rule)' }}
-            data-card-time="paper"
-          >
-            <div className="flex items-center gap-2">
-              <input
-                type="time"
-                value={startStr}
-                onChange={(event) => { setStartStr(event.target.value); setTimeTouched(true); setError(null) }}
-                className="flex-1 border-0 border-b bg-transparent px-0 py-1 font-mono text-[11px] outline-none"
-                style={{ borderColor: 'var(--paper-card-rule)', color: 'var(--paper-card-ink)' }}
-              />
-              <button
-                type="button"
-                onClick={() => { setCrossDay(!crossDay); setTimeTouched(true); setError(null) }}
-                className="flex-shrink-0 px-1 py-1 font-serif text-[10.5px] tracking-[0.02em] transition-opacity duration-150 hover:opacity-70"
-                style={{ color: crossDay ? 'var(--event-sand-text)' : 'var(--paper-card-ink-3)' }}
-                title="次日"
-              >
-                次日
-              </button>
-              <input
-                type="time"
-                value={endStr}
-                onChange={(event) => { setEndStr(event.target.value); setTimeTouched(true); setError(null) }}
-                className="flex-1 border-0 border-b bg-transparent px-0 py-1 font-mono text-[11px] outline-none"
-                style={{ borderColor: 'var(--paper-card-rule)', color: 'var(--paper-card-ink)' }}
-              />
-            </div>
-          </div>
-        )}
-
-        {/* 一行速记：餐次词 + 食物输入，与 CardInput 完全同一套纸面语言 */}
-        <div className="px-[15px] pb-1 pt-[10px]">
-          <div
-            className="flex items-center"
-            data-meal-line=""
-            style={{
-              borderBottom: '1px solid transparent',
-              transition: 'border-color 220ms ease',
-              ['--meal-line-focus' as string]: 'color-mix(in srgb, var(--event-sand-fill) 42%, transparent)',
-            }}
-          >
-            <style>{'[data-meal-line]:focus-within{border-bottom-color:var(--meal-line-focus)}'}</style>
+        {renderTimeEditor()}
+        <div className="quick-log-scene"><JournalScene scene="meal" /></div>
+        <div className="quick-log-body">
+          <div className="quick-log-meal-line" data-meal-line="">
             <button
               type="button"
               onClick={cycleMealOrder}
@@ -1172,7 +952,7 @@ export function FloatingEventCard({
           </div>
 
           {/* 实时回读：把「会记成什么」当场说清楚 */}
-          <p className="mt-1 min-h-[18px] font-serif text-[10.5px] leading-relaxed tracking-[0.01em] text-text-tertiary">
+          <p className="quick-log-meta quick-log-meal-preview">
             记作 <span className="text-text-secondary">{MEAL_ORDER_LABELS[mealOrder]}</span>
             {foodParts.length > 0 ? (
               <>
@@ -1190,36 +970,11 @@ export function FloatingEventCard({
             )}
           </p>
           {error && (
-            <p className="mt-1 font-serif text-[10.5px] text-text-danger">{error}</p>
+            <p className="quick-log-error" role="alert">{error}</p>
           )}
         </div>
 
-        {/* 纸脚 */}
-        <div className="mt-3 flex items-center gap-[7px] px-[15px] pb-[11px] pt-[6px]">
-          <span className="min-w-0 flex-1 font-serif text-[10px] italic" style={{ color: 'var(--paper-card-ink-4)' }}>
-            空格分词 · ↵ 记下这一顿
-          </span>
-          {isEditing && (
-            <button
-              type="button"
-              disabled={saving}
-              onClick={handleDelete}
-              className="rounded-sm px-[11px] py-[5px] font-serif text-[11px] tracking-[0.02em] transition-opacity duration-150 hover:opacity-70"
-              style={{ color: 'var(--color-text-danger)' }}
-            >
-              删除
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => { void handleSave() }}
-            className="rounded-sm px-[11px] py-[5px] font-serif text-[11px] font-medium tracking-[0.02em] transition-[filter] duration-150 hover:brightness-110"
-            style={{ backgroundColor: 'var(--event-sand-fill)', color: 'var(--paper-card-bg)' }}
-          >
-            {isEditing ? '保存' : '记下'}
-          </button>
-        </div>
+        <div className="quick-log-footer">{renderActions()}</div>
       </>
     )
   }
@@ -1229,143 +984,59 @@ export function FloatingEventCard({
   function renderDefaultMode() {
     const showRecent = !isEditing && title.trim().length === 0
     const showMealShortcut = showRecent
+    const hygieneScene = hygieneHint || editingEvent?.typedData?.type === 'hygiene'
+    const journalScene = mealIntent ? 'meal' : hygieneScene ? 'hygiene' : 'note'
     const activeCategoryName = mealIntent
       ? '饮食'
       : categories.find((category) => category.id === categoryId)?.name ?? categoryId
 
     return (
       <>
-        {/* 纸头：时间用等宽字体、分类名用衬线裸文字，没有胶囊也没有底条 */}
-        <div
-          data-card-head="paper"
-          className="flex items-baseline gap-2 border-b px-[15px] pb-[7px] pt-[9px]"
-          style={{ borderColor: 'var(--paper-card-rule)' }}
-        >
-          <button
-            type="button"
-            onClick={() => setShowTimeEdit(!showTimeEdit)}
-            className="inline-flex min-w-0 flex-1 items-baseline gap-2 text-left font-mono text-[10.5px] tracking-[0.01em] transition-opacity duration-150 hover:opacity-70"
-            style={{ color: 'var(--paper-card-ink)' }}
-          >
-            <span
-              className="inline-block h-[5px] w-[5px] flex-shrink-0"
-              style={{ backgroundColor: catColor, borderRadius: '50%' }}
-            />
-            <span className="truncate">{headerTime}</span>
-            {durationMin > 0 && (
-              <span className="flex-shrink-0 text-[9px]" style={{ color: 'var(--paper-card-ink-3)' }}>
-                {formatDuration(durationMin)}
-              </span>
-            )}
-          </button>
-          <span
-            data-card-cat="paper"
-            className="max-w-[86px] truncate font-serif text-[9.5px] tracking-[0.04em]"
-            style={{ color: 'var(--paper-card-accent)' }}
-            title={activeCategoryName}
-          >
-            {activeCategoryName}
-          </span>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full transition-colors duration-150 hover:opacity-60"
-            style={{ color: 'var(--paper-card-ink-3)' }}
-            aria-label="关闭"
-          >
-            <X size={14} />
-          </button>
-        </div>
+        {renderHeader(activeCategoryName)}
 
-        {/* 时间编辑也是纸上的：下划线输入 + 文字按钮，没有圆角盒子 */}
-        {showTimeEdit && (
-          <div
-            className="mb-3 border-b px-[15px] pb-2.5 pt-3"
-            style={{ borderColor: 'var(--paper-card-rule)' }}
-            data-card-time="paper"
-          >
-            <div className="flex items-center gap-2">
-              <input
-                type="time"
-                value={startStr}
-                onChange={(event) => { setStartStr(event.target.value); setTimeTouched(true); setError(null) }}
-                className="flex-1 border-0 border-b bg-transparent px-0 py-1 font-mono text-[11px] outline-none"
-                style={{ borderColor: 'var(--paper-card-rule)', color: 'var(--paper-card-ink)' }}
-              />
+        {renderTimeEditor()}
+        <div className="quick-log-scene"><JournalScene scene={journalScene} /></div>
+        <div className="quick-log-body">
+          <CardInput
+            inputRef={inputRef}
+            value={title}
+            onChange={handleTitleChange}
+            onKeyDown={handleKeyDown}
+            placeholder={placeholderText}
+            ariaLabel={placeholderText}
+            accent={catColor}
+            ghostSuffix={showInlineCompletion ? completionSuffix : ''}
+            ghostCount={showInlineCompletion ? topSuggestion!.count : undefined}
+            rightSlot={showMealShortcut ? (
               <button
                 type="button"
-                onClick={() => { setCrossDay(!crossDay); setTimeTouched(true); setError(null) }}
-                className="flex-shrink-0 px-1 py-1 font-serif text-[10.5px] tracking-[0.02em] transition-opacity duration-150 hover:opacity-70"
-                style={{ color: crossDay ? 'var(--paper-card-accent)' : 'var(--paper-card-ink-3)' }}
-                title="次日"
-              >次日</button>
-              <input
-                type="time"
-                value={endStr}
-                onChange={(event) => { setEndStr(event.target.value); setTimeTouched(true); setError(null) }}
-                className="flex-1 border-0 border-b bg-transparent px-0 py-1 font-mono text-[11px] outline-none"
-                style={{ borderColor: 'var(--paper-card-rule)', color: 'var(--paper-card-ink)' }}
-              />
-            </div>
-            <div className="mt-2 flex gap-1">
-              {[15, 30, 60, 120].map((minutes) => (
-                <button
-                  key={minutes}
-                  type="button"
-                  onClick={() => applyDuration(minutes)}
-                  className="flex-1 py-1 font-mono text-[9px] tracking-[0.04em] transition-opacity duration-150 hover:opacity-70"
-                  style={{
-                    color: durationMin === minutes ? 'var(--paper-card-ink)' : 'var(--paper-card-ink-3)',
-                    borderBottom: durationMin === minutes ? '1px solid var(--paper-card-ink-3)' : '1px solid transparent',
-                  }}
-                >
-                  {minutes < 60 ? `${minutes}分` : `${minutes / 60}时`}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div className="px-[15px] pb-1 pt-[10px]">
-        <CardInput
-          inputRef={inputRef}
-          value={title}
-          onChange={handleTitleChange}
-          onKeyDown={handleKeyDown}
-          placeholder={placeholderText}
-          accent={catColor}
-          ghostSuffix={showInlineCompletion ? completionSuffix : ''}
-          ghostCount={showInlineCompletion ? topSuggestion!.count : undefined}
-          rightSlot={showMealShortcut ? (
-            <button
-              type="button"
-              onPointerDown={(event) => event.preventDefault()}
-              onClick={() => { setMode('meal-food'); setTitle(''); setSuggestions([]); inputRef.current?.focus() }}
-              className="inline-flex flex-shrink-0 items-center gap-1 px-1.5 py-1 font-serif text-[10.5px] tracking-[0.02em] transition-opacity duration-150 hover:opacity-70"
-              style={{ color: 'var(--paper-card-ink-3)' }}
-              aria-label="记录吃了什么"
-            >
-              <Utensils size={11} aria-hidden="true" />饮食
-            </button>
-          ) : undefined}
-        />
+                onPointerDown={(event) => event.preventDefault()}
+                onClick={() => { setMode('meal-food'); setTitle(''); setSuggestions([]); inputRef.current?.focus() }}
+                className="inline-flex flex-shrink-0 items-center gap-1 min-h-7 rounded-md px-1.5 font-serif text-[11px]"
+                style={{ color: 'var(--paper-card-ink-2)' }}
+                aria-label="记录吃了什么"
+              >
+                <Utensils size={11} aria-hidden="true" />饮食
+              </button>
+            ) : undefined}
+          />
         </div>
 
         {(hygieneHint || (showHint && showRecent) || error) && (
           <div className="px-[15px]">
             {hygieneHint && (
-              <div className="mt-1 font-serif text-[10.5px] italic" style={{ color: 'var(--paper-card-ink-3)' }}>
+              <div className="quick-log-meta">
                 将记录为卫生 · {hygieneHint.name}
               </div>
             )}
 
             {showHint && showRecent && (
-              <div className="mt-1 flex items-center gap-3 font-mono text-[9px] tracking-[0.03em]" style={{ color: 'var(--paper-card-ink-3)' }}>
+              <div className="quick-log-meta quick-log-keys">
                 <span>Enter 记录</span><span>Tab 补全</span><span>Esc 关闭</span>
               </div>
             )}
 
-            {error && <p className="mt-1 font-serif text-[10.5px]" style={{ color: 'var(--color-text-danger)' }}>{error}</p>}
+            {error && <p className="quick-log-error" role="alert">{error}</p>}
           </div>
         )}
 
@@ -1373,9 +1044,8 @@ export function FloatingEventCard({
           <WeeklyRepeatFields value={repeat} onChange={setRepeat} startTime={effectiveStartTs} disabled={saving} />
         )}
 
-        {/* 纸脚：裸圆点 + 文字按钮，没有方块边框 */}
-        <div className="mt-3 flex items-center gap-[7px] px-[15px] pb-[11px] pt-[6px]">
-          <div data-card-dots="paper" className="flex min-w-0 flex-1 flex-wrap items-center gap-[7px]">
+        <div className="quick-log-footer">
+          <div data-card-dots="paper" className="quick-log-dots">
             {categories.filter((c) => !c.deletedAt).map(({ id }, index) => {
               const name = categories.find((category) => category.id === id)?.name ?? id
               const active = id === categoryId
@@ -1387,18 +1057,14 @@ export function FloatingEventCard({
                   title={`${name}${index < 6 ? ` · Alt+${index + 1}` : ''}`}
                   aria-label={name}
                   aria-pressed={active}
-                  className="grid h-[13px] w-[13px] place-items-center rounded-full p-0 transition-all duration-150"
-                  style={{
-                    border: active ? '1px solid var(--paper-card-edge)' : '1px solid transparent',
-                    background: active ? 'color-mix(in srgb, var(--paper-card-lit) 80%, transparent)' : 'transparent',
-                  }}
+                  className="quick-log-dot-button"
                 >
                   <span
                     className="block rounded-full transition-all duration-150"
                     style={{
                       width: active ? 8 : 6,
                       height: active ? 8 : 6,
-                      opacity: active ? 1 : 0.42,
+                      opacity: active ? 1 : 0.82,
                       backgroundColor: `var(--event-${id}-fill)`,
                     }}
                   />
@@ -1406,28 +1072,7 @@ export function FloatingEventCard({
               )
             })}
           </div>
-          <div className="ml-auto flex items-center gap-2">
-            {isEditing && (
-              <button
-                type="button"
-                disabled={saving}
-              onClick={handleDelete}
-                className="rounded-sm px-[11px] py-[5px] font-serif text-[11px] tracking-[0.02em] transition-colors duration-150 hover:opacity-70"
-                style={{ color: 'var(--color-text-danger)' }}
-              >
-                删除
-              </button>
-            )}
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => { void handleSave() }}
-              className="rounded-sm px-[11px] py-[5px] font-serif text-[11px] font-medium tracking-[0.02em] transition-[filter] duration-150 hover:brightness-110"
-              style={{ backgroundColor: 'var(--paper-card-accent)', color: 'var(--paper-card-bg)' }}
-            >
-              {isEditing ? '保存' : '记录'}
-            </button>
-          </div>
+          {renderActions()}
         </div>
       </>
     )
@@ -1456,36 +1101,18 @@ export function FloatingEventCard({
             // 睡眠模式不再有标题输入框；仅在容器聚焦时承接下一次 Enter。
             if (mode === 'sleep' && e.target === e.currentTarget) handleKeyDown(e)
           }}
-          side="right"
+          side={narrow ? 'bottom' : 'right'}
           align="start"
           sideOffset={8}
-          collisionPadding={16}
+          collisionPadding={8}
           data-skin="paper"
-          className={cn(
-            'max-md:!w-[calc(100vw-1rem)]',
-            mode === 'meal-food' ? 'w-[352px] max-md:max-w-[352px] overflow-hidden' : 'w-[352px] max-md:max-w-[352px]',
-          )}
-          style={mode === 'meal-food'
-            ? {
-                ['--paper-card-accent' as string]: catColor,
-                background: 'var(--event-sand-bg)',
-                padding: '20px',
-                borderRadius: 3,
-                border: '1px solid var(--paper-card-edge)',
-              }
-            : {
-                maxHeight: 'var(--radix-popover-content-available-height, calc(100dvh - 32px))',
-                overflowY: 'auto',
-                // 纸：容器自己不留 padding，由各区块负责 —— 否则 20px + 15px 叠成 35px
-                // 强调色由当前分类注入，覆盖 tokens.css 里的兜底值
-                ['--paper-card-accent' as string]: catColor,
-                background: 'var(--paper-card-bg)',
-                padding: 0,
-                borderRadius: 3,
-                border: '1px solid var(--paper-card-edge)',
-                borderLeft: '3px solid var(--paper-card-accent)',
-                boxShadow: 'inset 0 1px 0 var(--paper-card-lit), 0 2px 8px rgba(43,38,32,0.045)',
-              }}
+          className="quick-log-card"
+          style={{
+            '--paper-card-accent': catColor,
+            '--quick-log-category-text': `var(--event-${visualCategoryId}-text, var(--paper-card-ink-2))`,
+            maxHeight: 'var(--radix-popover-content-available-height, calc(100dvh - 32px))',
+            overflowY: 'auto',
+          } as React.CSSProperties}
           onPointerDownOutside={e => { if (showCancelSeries || savingRef.current) e.preventDefault(); else onClose() }}
           onEscapeKeyDown={e => {
             e.preventDefault()

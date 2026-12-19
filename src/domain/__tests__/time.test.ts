@@ -411,6 +411,11 @@ describe('isEventOnDay', () => {
   const dayStart = day.getTime()
   const dayEnd = localMidnight(2026, 4, 21).getTime()
 
+  it('shows a midnight wake point only on its own date', () => {
+    expect(isEventOnDay({ startTime: dayStart, endTime: dayStart }, day)).toBe(true)
+    expect(isEventOnDay({ startTime: dayEnd, endTime: dayEnd }, day)).toBe(false)
+  })
+
   it('returns true for an event fully within the day', () => {
     expect(isEventOnDay(
       { startTime: dayStart + 3600_000, endTime: dayStart + 7200_000 },

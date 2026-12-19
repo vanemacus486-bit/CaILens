@@ -1,4 +1,5 @@
 import type { CalendarEvent } from './event'
+import { allocateTime } from './timeShares'
 
 export interface EventGroupSummary {
   key: string
@@ -47,25 +48,36 @@ export function normalizeEventTitle(title: string): string {
   return title.trim().replace(/\s+/g, ' ').toLocaleLowerCase()
 }
 
+interface MeasuredEvent {
+  event: CalendarEvent
+  minutes: number
+}
+
+function measureEvents(events: readonly CalendarEvent[]): MeasuredEvent[] {
+  const activeEvents = events.filter((event) => !event.deletedAt)
+  const shares = allocateTime(activeEvents)
+  return activeEvents.map((event, index) => ({ event, minutes: shares[index] / 60_000 }))
+}
+
 export function groupEventsByTitle(events: CalendarEvent[]): EventGroupSummary[] {
-  const groups = new Map<string, CalendarEvent[]>()
-  for (const event of events) {
-    if (event.deletedAt) continue
-    const key = normalizeEventTitle(event.title)
+  const groups = new Map<string, MeasuredEvent[]>()
+  for (const record of measureEvents(events)) {
+    const key = normalizeEventTitle(record.event.title)
     if (!key) continue
     const group = groups.get(key)
-    if (group) group.push(event)
-    else groups.set(key, [event])
+    if (group) group.push(record)
+    else groups.set(key, [record])
   }
 
   return Array.from(groups.entries())
-    .map(([key, records]) => {
+    .map(([key, group]) => {
+      const records = group.map(({ event }) => event)
       const latest = records.reduce((best, record) => record.startTime > best.startTime ? record : best)
       return {
         key,
         displayTitle: chooseDisplayTitle(records),
         count: records.length,
-        totalMinutes: sumMinutes(records),
+        totalMinutes: sumMinutes(group),
         latestAt: latest.startTime,
         color: latest.color,
         categoryId: latest.categoryId,
@@ -76,27 +88,28 @@ export function groupEventsByTitle(events: CalendarEvent[]): EventGroupSummary[]
 
 export function analyzeEvent(events: CalendarEvent[], key: string): EventAnalysis | null {
   const normalizedKey = normalizeEventTitle(key)
-  const records = events
-    .filter((event) => !event.deletedAt && normalizeEventTitle(event.title) === normalizedKey)
-    .sort((a, b) => a.startTime - b.startTime)
-  if (records.length === 0) return null
+  const matching = measureEvents(events)
+    .filter(({ event }) => normalizeEventTitle(event.title) === normalizedKey)
+    .sort((a, b) => a.event.startTime - b.event.startTime)
+  if (matching.length === 0) return null
 
+  const records = matching.map(({ event }) => event)
   const latest = records[records.length - 1]
-  const durations = records.map(durationMinutes).sort((a, b) => a - b)
+  const durations = matching.map(({ minutes }) => minutes).sort((a, b) => a - b)
   return {
     key: normalizedKey,
     displayTitle: chooseDisplayTitle(records),
     count: records.length,
-    totalMinutes: durations.reduce((sum, duration) => sum + duration, 0),
+    totalMinutes: sumMinutes(matching),
     medianMinutes: median(durations),
     firstAt: records[0].startTime,
     latestAt: latest.startTime,
     color: latest.color,
     categoryId: latest.categoryId,
-    records: [...records].reverse(),
-    hourly: buildHourlyDistribution(records),
-    weekdays: buildWeekdayDistribution(records),
-    durations: buildDurationDistribution(records),
+    records: records.reverse(),
+    hourly: buildHourlyDistribution(matching),
+    weekdays: buildWeekdayDistribution(matching),
+    durations: buildDurationDistribution(matching),
   }
 }
 
@@ -164,21 +177,21 @@ function chooseDisplayTitle(records: CalendarEvent[]): string {
     .sort((a, b) => b[1].count - a[1].count || b[1].latestAt - a[1].latestAt)[0][0]
 }
 
-function buildHourlyDistribution(records: CalendarEvent[]): EventDistributionBucket[] {
+function buildHourlyDistribution(records: MeasuredEvent[]): EventDistributionBucket[] {
   return Array.from({ length: 24 }, (_, hour) => {
-    const matching = records.filter((record) => new Date(record.startTime).getHours() === hour)
+    const matching = records.filter(({ event }) => new Date(event.startTime).getHours() === hour)
     return { label: `${String(hour).padStart(2, '0')}:00`, count: matching.length, totalMinutes: sumMinutes(matching) }
   })
 }
 
-function buildWeekdayDistribution(records: CalendarEvent[]): EventDistributionBucket[] {
+function buildWeekdayDistribution(records: MeasuredEvent[]): EventDistributionBucket[] {
   return WEEKDAY_LABELS.map((label, weekday) => {
-    const matching = records.filter((record) => new Date(record.startTime).getDay() === weekday)
+    const matching = records.filter(({ event }) => new Date(event.startTime).getDay() === weekday)
     return { label, count: matching.length, totalMinutes: sumMinutes(matching) }
   })
 }
 
-function buildDurationDistribution(records: CalendarEvent[]): EventDistributionBucket[] {
+function buildDurationDistribution(records: MeasuredEvent[]): EventDistributionBucket[] {
   const buckets = [
     { label: '<30m', min: 0, max: 30 },
     { label: '30–60m', min: 30, max: 60 },
@@ -186,10 +199,7 @@ function buildDurationDistribution(records: CalendarEvent[]): EventDistributionB
     { label: '≥2h', min: 120, max: Number.POSITIVE_INFINITY },
   ]
   return buckets.map((bucket) => {
-    const matching = records.filter((record) => {
-      const duration = durationMinutes(record)
-      return duration >= bucket.min && duration < bucket.max
-    })
+    const matching = records.filter(({ minutes }) => minutes >= bucket.min && minutes < bucket.max)
     return { label: bucket.label, count: matching.length, totalMinutes: sumMinutes(matching) }
   })
 }
@@ -198,15 +208,14 @@ function durationMinutes(event: CalendarEvent): number {
   return Math.max(0, Math.round((event.endTime - event.startTime) / 60_000))
 }
 
-function sumMinutes(events: CalendarEvent[]): number {
-  return events.reduce((sum, event) => sum + durationMinutes(event), 0)
+function sumMinutes(records: MeasuredEvent[]): number {
+  return records.reduce((sum, { minutes }) => sum + minutes, 0)
 }
 
 function median(values: number[]): number {
-  if (values.length === 0) return 0
   const middle = Math.floor(values.length / 2)
   return values.length % 2 === 0
-    ? Math.round((values[middle - 1] + values[middle]) / 2)
+    ? (values[middle - 1] + values[middle]) / 2
     : values[middle]
 }
 
